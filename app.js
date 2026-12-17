@@ -245,7 +245,7 @@
     return '<div class="card mt12" style="background:#eef7ff;padding:12px 14px">' +
       '<div class="row" style="gap:10px">' +
         '<img class="avatar sm" src="img/gege.jpg" alt="哥哥">' +
-        '<div class="grow"><div class="small b">哥哥 嘉恒</div>' +
+        '<div class="grow"><div class="small b">哥哥 珈恒</div>' +
         '<div class="small muted">' + esc(line) + '</div></div>' +
       '</div></div>';
   }
@@ -272,7 +272,7 @@
       say: ['姥爷听说了，你学得很好，继续加油！', '学习不怕慢，就怕站，你已经在走了。', '每天进步一点点，就是了不起。', '背单词就像走路，一步一个脚印。'],
       pass: ['好孩子，真不简单，姥爷为你高兴 👍', '通关啦，姥爷替你开心！'],
       fail: ['别气馁，姥爷看好你。', '再来一次，你可以的。'] },
-    { id: 'gege', name: '哥哥 嘉恒', img: 'img/gege.jpg',
+    { id: 'gege', name: '哥哥 珈恒', img: 'img/gege.jpg',
       say: ['这一单元的单词我都未必背得比你熟。', '哥相信你，加油！', '慢慢来，哥陪着你。', '背完这一单元，哥请你喝奶茶 🧋'],
       pass: ['通关啦！这单元我都没你背得熟，厉害 👍', '漂亮，下一单元继续冲！'],
       fail: ['别灰心，错的词哥陪你再看一遍。', '这次当热身，下一次稳过。'] }
