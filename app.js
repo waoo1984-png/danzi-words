@@ -24,7 +24,7 @@
 
   // ------------------------------------------------------------------ 存档
   function defaults() {
-    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null, allBest: {}, reads: {} };
+    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null, allBest: {}, reads: {}, family: {}, liked: 0 };
   }
   var S;
   function load() {
@@ -374,10 +374,11 @@
   function broCard(kind, fixed) {
     var arr = BRO[kind] || BRO.home;
     var line = fixed || arr[Math.floor(Date.now() / 86400000) % arr.length];
+    var gf = fam('gege') || { name: '哥哥 珈恒', img: 'img/gege.jpg' };
     return '<div class="card mt12" style="background:#eef7ff;padding:12px 14px">' +
       '<div class="row" style="gap:10px">' +
-        '<img class="avatar sm" src="img/gege.jpg" alt="哥哥">' +
-        '<div class="grow"><div class="small b">哥哥 珈恒</div>' +
+        '<img class="avatar sm" src="' + gf.img + '" alt="">' +
+        '<div class="grow"><div class="small b">' + esc(gf.name) + '</div>' +
         '<div class="small muted">' + esc(line) + '</div></div>' +
       '</div></div>';
   }
@@ -409,6 +410,13 @@
       pass: ['通关啦！这单元我都没你背得熟，厉害 👍', '漂亮，下一单元继续冲！'],
       fail: ['别灰心，错的词哥陪你再看一遍。', '这次当热身，下一次稳过。'] }
   ];
+  function fam(id) {
+    var p = null;
+    for (var i = 0; i < PEOPLE.length; i++) if (PEOPLE[i].id === id) p = PEOPLE[i];
+    if (!p) return null;
+    var o = (S.family || {})[id] || {};
+    return { id: p.id, name: o.name || p.name, img: o.img || p.img, say: p.say, pass: p.pass, fail: p.fail };
+  }
   function unitPerson(u) {
     var bi = 0;
     for (var k = 0; k < BANKS.length; k++) if (BANKS[k].id === S.bank) bi = k;
@@ -417,10 +425,11 @@
   function personCard(p, kind, fixed) {
     var arr = kind === 'pass' ? p.pass : kind === 'fail' ? p.fail : p.say;
     var line = fixed || arr[Math.floor(Date.now() / 86400000) % arr.length];
+    var f = fam(p.id) || p;
     return '<div class="card mt12" style="background:#eef7ff;padding:12px 14px">' +
       '<div class="row" style="gap:10px">' +
-        '<img class="avatar sm" src="' + p.img + '" alt="">' +
-        '<div class="grow"><div class="small b">' + esc(p.name) + '</div>' +
+        '<img class="avatar sm" src="' + f.img + '" alt="">' +
+        '<div class="grow"><div class="small b">' + esc(f.name) + '</div>' +
         '<div class="small muted">' + esc(line) + '</div></div>' +
       '</div></div>';
   }
@@ -462,6 +471,7 @@
     tabbar.classList.toggle('hidden', !showTab);
     if (showTab) tabbar.innerHTML = '<div class="inner">' +
       tabItem('home', '🏠', '学习') + tabItem('piggy', '💰', '存钱罐') + tabItem('settings', '⚙️', '设置') + '</div>';
+    if (V.name === 'settings') renderLikes();
   }
   function tabItem(id, ic, label) {
     return '<button class="tab ' + (V.name === id ? 'on' : '') + '" data-act="go" data-arg="' + id + '">' +
@@ -1185,6 +1195,23 @@
         masteryHtml() +
       '</div>' +
       '<div class="card mt12">' +
+        '<div class="b">👨‍👩‍👧 鼓励者（每个单元一位）</div>' +
+        '<div class="small muted mt8">✏️ 改名字 · 📷 换照片 · ↩️ 恢复默认</div>' +
+        PEOPLE.map(function (pp) {
+          var f = fam(pp.id);
+          return '<div class="led mt8" style="margin-bottom:8px;gap:6px">' +
+            '<img class="avatar sm" src="' + f.img + '" alt="">' +
+            '<span class="grow small b" style="min-width:0">' + esc(f.name) + '</span>' +
+            '<button class="btn sm ghost" data-act="famRename" data-arg="' + pp.id + '">✏️</button>' +
+            '<button class="btn sm ghost" data-act="famPhoto" data-arg="' + pp.id + '">📷</button>' +
+            '<button class="btn sm ghost" data-act="famReset" data-arg="' + pp.id + '">↩️</button>' +
+            '</div>';
+        }).join('') +
+        '<input type="file" accept="image/*" id="famFile" style="display:none">' +
+        '<div class="between mt12"><span class="small b">👧 小朋友的名字</span>' +
+          '<button class="btn sm" data-act="setName">' + esc(S.name || '珈妮') + ' ✏️</button></div>' +
+      '</div>' +
+      '<div class="card mt12">' +
         '<div class="b">👨‍👩‍👧 家长设置</div>' +
         '<div class="small muted mt8">当前密码：••••　（点下面按钮可以修改）</div>' +
         '<button class="btn ghost mt12" data-act="changePin">修改家长密码</button>' +
@@ -1272,21 +1299,24 @@
   // ------------------------------------------------------------------ 设置
   function viewSettings() {
     var rates = [[0.85, '慢'], [1, '正常'], [1.15, '快']];
+    if (LIKES.count === null && !LIKES.loading) setTimeout(loadLikes, 50);
     return '' +
       '<div class="hero"><div class="grow"><h1>设置</h1><div class="small muted">选对教材版本最重要</div></div></div>' +
       '<div class="card">' +
         '<div class="b">📚 教材版本</div>' +
         '<div class="small muted">小学、初中都可以选，点一下就切换</div>' +
         '<div class="mt12">' + (function () {
-          var pri = BANKS.filter(function (b) { return b.id.indexOf('jh-') !== 0; });
+          var pri = BANKS.filter(function (b) { return b.id.indexOf('pep') === 0; });
+          var yl = BANKS.filter(function (b) { return b.id.indexOf('yl') === 0; });
           var jun = BANKS.filter(function (b) { return b.id.indexOf('jh-') === 0; });
           var one = function (b) {
             return '<div class="unit" style="margin-bottom:10px;' + (b.id === S.bank ? 'background:#fff6cc' : '') + '" data-act="setBank" data-arg="' + b.id + '">' +
               '<div class="no" style="background:#fff">' + (b.id === S.bank ? '✓' : '') + '</div>' +
               '<div class="grow"><div class="tt">' + esc(b.tag) + '</div><div class="tm">' + esc(b.desc) + ' · ' + b.total + ' 词</div></div></div>';
           };
-          return '<div class="small b muted" style="margin:2px 0 6px">小学（人教PEP 六年级下册）</div>' + pri.map(one).join('') +
-                 '<div class="small b muted" style="margin:12px 0 6px">初中（人教版 七上～九全）</div>' + jun.map(one).join('');
+          return '<div class="small b muted" style="margin:2px 0 6px">小学 · 人教PEP 六年级下册</div>' + pri.map(one).join('') +
+                 (yl.length ? '<div class="small b muted" style="margin:12px 0 6px">小学 · 苏教译林 六年级下册</div>' + yl.map(one).join('') : '') +
+                 '<div class="small b muted" style="margin:12px 0 6px">初中 · 人教版 七上～九全</div>' + jun.map(one).join('');
         })() + '</div>' +
       '</div>' +
       '<div class="card mt12">' +
@@ -1309,8 +1339,66 @@
         '<div class="mt12"></div>' +
         '<button class="btn ghost" data-act="go" data-arg="piggy">💰 我的存钱罐</button>' +
       '</div>' +
-      '<div class="center tiny muted mt16">蛋仔单词 · 小学六年级下册 + 初中三年 · 本地运行，不上传任何数据</div>';
+      '<div class="card mt12" style="text-align:center;background:#fff6cc">' +
+        '<div class="b">💛 完全免费，请随便使用！</div>' +
+        '<div class="small muted mt8">作者：Jenny 林珈妮爸爸</div>' +
+        '<div class="small muted mt8">觉得好用的话，点一下送朵小红花 🌹</div>' +
+        '<button class="btn mt12" data-act="like">🌹 送小红花</button>' +
+        '<div class="small muted mt8" id="likesLine">正在数小红花…</div>' +
+      '</div>' +
+      '<div class="center tiny muted mt16">蛋仔单词 · 小学六年级下册（人教PEP / 苏教译林）+ 初中三年 · 本地运行，不上传任何数据</div>';
   }
+
+  // ------------------------------------------------------------------ 小红花（Cloudflare Worker + Durable Object）
+  var LIKE_HOST = (location.hostname === 'jenny0109.cn' || location.hostname === 'www.jenny0109.cn') ? '' : 'https://jenny0109.cn';
+  var LIKES = { count: null, err: false, loading: false };
+  function loadLikes() {
+    if (LIKES.loading) return;
+    LIKES.loading = true;
+    fetch(LIKE_HOST + '/api/likes', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      LIKES.count = (j && j.count) | 0; LIKES.err = false; LIKES.loading = false; renderLikes();
+    }).catch(function () { LIKES.err = true; LIKES.loading = false; renderLikes(); });
+  }
+  function renderLikes() {
+    var el = document.getElementById('likesLine'); if (!el) return;
+    if (LIKES.err) { el.innerHTML = '小红花暂时没连上，等会儿再点一次'; return; }
+    if (LIKES.count === null) { el.innerHTML = '正在数小红花…'; return; }
+    el.innerHTML = '🌹 已经有 <b>' + LIKES.count + '</b> 朵小红花' + (S.liked ? '（你也送过了）' : '') + ' · 谢谢每一位用过的小朋友';
+  }
+  function sendLike() {
+    if (S.liked) { toast('你已经送过啦 🌹'); return; }
+    fetch(LIKE_HOST + '/api/like', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && typeof j.count === 'number') { LIKES.count = j.count; LIKES.err = false; }
+      S.liked = 1; save(); renderLikes();
+      toast(j && j.added ? '🌹 谢谢你！小红花 +1' : '🌹 这个网络已经送过啦');
+      sfx('ok'); confetti(24);
+    }).catch(function () { toast('没连上，等会儿再试'); });
+  }
+  // 选照片改头像
+  var famPick = null;
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'famFile' || !el.files || !el.files[0] || !famPick) return;
+    var id = famPick; famPick = null;
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas'); c.width = 240; c.height = 240;
+          var ctx = c.getContext('2d');
+          var side = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 240, 240);
+          var url = c.toDataURL('image/jpeg', 0.82);
+          S.family = S.family || {}; S.family[id] = S.family[id] || {};
+          S.family[id].img = url; save(); render(); toast('照片已更新 🎉');
+        } catch (err) { toast('照片处理失败'); }
+      };
+      img.onerror = function () { toast('这张图读不出来'); };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(el.files[0]);
+  });
 
   // ------------------------------------------------------------------ 动作表
   var ACT = {
@@ -1400,6 +1488,23 @@
       n = n.trim().slice(0, 8);
       if (!n) return;
       S.name = n; save(); render(); toast('好的，' + n + '！');
+    },
+    like: function () { sendLike(); },
+    famRename: function (a) {
+      var f = fam(a); if (!f) return;
+      var n = window.prompt('改成什么名字？', f.name);
+      if (n === null) return;
+      n = n.trim().slice(0, 12); if (!n) return;
+      S.family = S.family || {}; S.family[a] = S.family[a] || {};
+      S.family[a].name = n; save(); render(); toast('已改名：' + n);
+    },
+    famReset: function (a) {
+      if (S.family && S.family[a]) { delete S.family[a]; save(); render(); toast('已恢复默认'); }
+    },
+    famPhoto: function (a) {
+      famPick = a;
+      var el = document.getElementById('famFile');
+      if (el) { el.value = ''; el.click(); }
     }
   };
 
