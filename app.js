@@ -250,6 +250,49 @@
       '</div></div>';
   }
 
+  // ------------------------------------------------------------------ 家人团（每个单元一位）
+  var PEOPLE = [
+    { id: 'mama', name: '妈妈', img: 'img/mama.jpg',
+      say: ['这一单元的单词不难，妈妈相信你！', '读错了没关系，再大声读一遍。', '妈妈陪你把这个单元拿下！', '每天 10 分钟，你就是最棒的。'],
+      pass: ['太棒了！妈妈为你骄傲 🌟', '这一单元过了，妈妈给你点个大大的赞！'],
+      fail: ['没关系，妈妈陪你再看一遍。', '就差一点点，再来一次就好。'] },
+    { id: 'yeye', name: '爷爷', img: 'img/yeye.jpg',
+      say: ['单词要一个一个过，急不得。', '谁都是从不会到会的，慢慢来。', '认真读，读出声，记得牢。', '把这一单元拿下，爷爷给你点赞。'],
+      pass: ['好！有出息，爷爷给你竖大拇指 👍', '干得漂亮，这一单元过关了！'],
+      fail: ['别急，慢慢来，爷爷相信你。', '错了不要紧，记牢就是收获。'] },
+    { id: 'nainai', name: '奶奶', img: 'img/nainai.jpg',
+      say: ['乖孙，读得真好听，奶奶爱听。', '慢慢读，奶奶在这儿陪着你。', '背会一个是一个，不着急。', '奶奶给你加油，你肯定行。'],
+      pass: ['真棒！奶奶晚上给你做好吃的 🍲', '我的乖孙最厉害了！'],
+      fail: ['没事没事，明天再来，奶奶等着你。', '累了就歇会儿，奶奶不催你。'] },
+    { id: 'laolao', name: '姥姥', img: 'img/laolao.jpg',
+      say: ['姥姥给你加油，一个一个来。', '读得响一点儿，姥姥听着高兴。', '学习要扎实，这一单元别落下。', '你认真的样子最好看。'],
+      pass: ['真棒！姥姥喜欢你这样的劲头 🌺', '过关啦，姥姥给你鼓掌！'],
+      fail: ['不要紧，姥姥陪你再学一遍。', '再来一次，姥姥相信你。'] },
+    { id: 'laoye', name: '姥爷（好朋友的）', img: 'img/laoye.jpg',
+      say: ['姥爷听说了，你学得很好，继续加油！', '学习不怕慢，就怕站，你已经在走了。', '每天进步一点点，就是了不起。', '背单词就像走路，一步一个脚印。'],
+      pass: ['好孩子，真不简单，姥爷为你高兴 👍', '通关啦，姥爷替你开心！'],
+      fail: ['别气馁，姥爷看好你。', '再来一次，你可以的。'] },
+    { id: 'gege', name: '哥哥 嘉恒', img: 'img/gege.jpg',
+      say: ['这一单元的单词我都未必背得比你熟。', '哥相信你，加油！', '慢慢来，哥陪着你。', '背完这一单元，哥请你喝奶茶 🧋'],
+      pass: ['通关啦！这单元我都没你背得熟，厉害 👍', '漂亮，下一单元继续冲！'],
+      fail: ['别灰心，错的词哥陪你再看一遍。', '这次当热身，下一次稳过。'] }
+  ];
+  function unitPerson(u) {
+    var bi = 0;
+    for (var k = 0; k < BANKS.length; k++) if (BANKS[k].id === S.bank) bi = k;
+    return PEOPLE[((u.no - 1) + bi) % PEOPLE.length];
+  }
+  function personCard(p, kind, fixed) {
+    var arr = kind === 'pass' ? p.pass : kind === 'fail' ? p.fail : p.say;
+    var line = fixed || arr[Math.floor(Date.now() / 86400000) % arr.length];
+    return '<div class="card mt12" style="background:#eef7ff;padding:12px 14px">' +
+      '<div class="row" style="gap:10px">' +
+        '<img class="avatar sm" src="' + p.img + '" alt="">' +
+        '<div class="grow"><div class="small b">' + esc(p.name) + '</div>' +
+        '<div class="small muted">' + esc(line) + '</div></div>' +
+      '</div></div>';
+  }
+
   // ------------------------------------------------------------------ 视图状态
   var V = { name: 'home', u: null, tab: 'learn' };
   var G = null;     // 学习 / 答题 / 奖励 的临时状态
@@ -357,7 +400,8 @@
         '<div class="grow"><div class="b" style="font-size:18px">' + unitName(u) + '</div>' +
         '<div class="small muted">' + ((u.title && u.theme) ? esc(u.theme) : (u.words.length + ' 个单词')) + '</div></div>' +
       '</div>' +
-      '<div class="seg">' +
+      personCard(unitPerson(u), 'say') +
+      '<div class="seg mt12">' +
         segBtn('learn', '📖 学单词', 'learn') + segBtn('play', '🎮 练一练', 'play') + segBtn('test', '🏆 过关', 'test') +
       '</div>' +
       '<div class="mt16">' + body + '</div>';
@@ -715,8 +759,7 @@
           '</div>' +
         '</div>' +
       '</div>' : '') +
-      (isQuiz && r.passed ? broCard('pass', '通关啦！这单元我都没你背得熟，厉害 👍') : '') +
-      (isQuiz && !r.passed ? broCard('fail', '别灰心，错的词哥陪你再看一遍，再来一次！') : '') +
+      (isQuiz ? personCard(unitPerson(u), r.passed ? 'pass' : 'fail') : '') +
       (G.newBadges && G.newBadges.length ? '<div class="card mt12" style="background:#fff6cc"><div class="b">🏅 解锁成就</div><div class="mt8">' +
         badgeNames(G.newBadges).map(function (t) { return '<span class="chip" style="margin:0 6px 6px 0">' + esc(t) + '</span>'; }).join('') + '</div></div>' : '') +
       (G.wrong && G.wrong.length ? '<div class="card mt12"><div class="b">📌 这些词再记一下</div><div class="mt8">' +
