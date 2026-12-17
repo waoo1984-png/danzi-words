@@ -1,0 +1,5 @@
+.git
+_worker.js
+wrangler.toml
+.assetsignore
+README.md
