@@ -201,6 +201,7 @@
     b.units.forEach(function (u) { var p = prog(u); if (p.pass) doneCount++; totalStars += p.stars || 0; });
     return '' +
       '<div class="hero">' +
+        '<img class="avatar" src="img/jiani.jpg" alt="">' +
         '<div class="grow">' +
           '<h1>蛋仔单词</h1>' +
           '<div class="small muted">' + esc(b.tag) + ' · 六年级下册</div>' +
@@ -579,6 +580,15 @@
         (isQuiz && !r.passed ? '<div class="chip mt8">答对 8 题以上才能通关哦</div>' : '') +
         (isQuiz && r.passed ? '<div class="chip y mt8">Unit ' + u.no + ' 通关！可以领奖励啦 🎁</div>' : '') +
       '</div>' +
+      (isQuiz && r.passed ? '<div class="card mt12" style="background:#e8f4ff">' +
+        '<div class="dadrow">' +
+          '<div class="dadwrap"><img class="dadavatar" src="img/dad.jpg" alt="爸爸"><span class="thumb">👍</span></div>' +
+          '<div class="grow">' +
+            '<div class="b" style="font-size:17px">爸爸给你竖个大拇指！</div>' +
+            '<div class="small muted mt8">' + who + ' 真厉害，Unit ' + u.no + ' 通关啦 🎉</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' : '') +
       (G.wrong && G.wrong.length ? '<div class="card mt12"><div class="b">📌 这些词再记一下</div><div class="mt8">' +
         G.wrong.map(function (w) { return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w) + '"><span class="grow"><b>' + esc(w) + '</b></span><span>🔊</span></div>'; }).join('') +
         '</div></div>' : '') +
@@ -620,6 +630,7 @@
           '<div style="width:110px;margin:0 auto">' + mascot('wow', 'bob') + '</div>' +
           '<div style="font-size:22px;font-weight:900">抓到 ' + RG.caught + ' 只蛋仔！</div>' +
           '<div class="small muted mt8">你赢得了 5 元零花钱券 🎟️</div>' +
+          (already ? '' : '<div class="row mt12" style="justify-content:center;gap:8px"><img class="avatar sm" src="img/dad.jpg" alt=""><span class="small b">拿去给爸爸看看 →</span></div>') +
           (already
             ? '<div class="chip mt16" data-act="go" data-arg="piggy">' + (p.rewarded ? '这个单元的奖励已经领过啦 → 看存钱罐' : '已经向爸爸发出请求啦 → 看存钱罐') + '</div>'
             : '<button class="btn pink mt16" data-act="askMoney">向爸爸要 5 元 💰</button>') +
@@ -715,7 +726,7 @@
         '<div class="chip" data-act="goParent">👨‍👩‍👧 家长</div>' +
       '</div>' +
       '<div class="card" style="background:#fff6cc">' +
-        '<div class="small b muted">' + esc(S.name || '珈妮') + ' 现在存了</div>' +
+        '<div class="row" style="gap:8px"><img class="avatar sm" src="img/jiani.jpg" alt=""><span class="small b muted">' + esc(S.name || '珈妮') + ' 现在存了</span></div>' +
         '<div class="balance">¥' + S.balance.toFixed(0) + '<span style="font-size:16px;font-weight:700;color:#7b7b8c"> 元</span></div>' +
         '<div class="small muted mt8">每通关一个单元 → 抓蛋仔 → 向爸爸要 5 元</div>' +
       '</div>' +
