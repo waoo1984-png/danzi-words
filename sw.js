@@ -1,5 +1,5 @@
 /* 蛋仔单词 · 离线缓存 */
-var CACHE = 'eggword-v4';
+var CACHE = 'eggword-v5';
 var FILES = ['./', './index.html', './style.css', './app.js', './data.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './img/danxiaohei.png', './img/danxiaohuang.png', './img/cry.png', './img/jiani.jpg', './img/dad.jpg', './img/gege.jpg'];
 
 self.addEventListener('install', function (e) {
