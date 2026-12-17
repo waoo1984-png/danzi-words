@@ -1307,7 +1307,8 @@
         '<div class="small muted">小学、初中都可以选，点一下就切换</div>' +
         '<div class="mt12">' + (function () {
           var pri = BANKS.filter(function (b) { return b.id.indexOf('pep') === 0; });
-          var yl = BANKS.filter(function (b) { return b.id.indexOf('yl') === 0; });
+          var yl = BANKS.filter(function (b) { return b.id === 'yl6b'; });
+          var ylj = BANKS.filter(function (b) { return b.id.indexOf('ylj') === 0; });
           var jun = BANKS.filter(function (b) { return b.id.indexOf('jh-') === 0; });
           var one = function (b) {
             return '<div class="unit" style="margin-bottom:10px;' + (b.id === S.bank ? 'background:#fff6cc' : '') + '" data-act="setBank" data-arg="' + b.id + '">' +
@@ -1316,7 +1317,8 @@
           };
           return '<div class="small b muted" style="margin:2px 0 6px">小学 · 人教PEP 六年级下册</div>' + pri.map(one).join('') +
                  (yl.length ? '<div class="small b muted" style="margin:12px 0 6px">小学 · 苏教译林 六年级下册</div>' + yl.map(one).join('') : '') +
-                 '<div class="small b muted" style="margin:12px 0 6px">初中 · 人教版 七上～九全</div>' + jun.map(one).join('');
+                 '<div class="small b muted" style="margin:12px 0 6px">初中 · 人教版 七上～九全</div>' + jun.map(one).join('') +
+                 (ylj.length ? '<div class="small b muted" style="margin:12px 0 6px">初中 · 译林版（苏教）七上～九下</div>' + ylj.map(one).join('') : '');
         })() + '</div>' +
       '</div>' +
       '<div class="card mt12">' +
