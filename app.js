@@ -1,0 +1,949 @@
+/* 蛋仔单词 · 六年级下册英语单词闯关  (vanilla JS, 无依赖) */
+(function () {
+  'use strict';
+
+  var DATA = window.WORDS;
+  var BANKS = DATA.banks;
+  var KEY = 'eggword.v1';
+
+  // ------------------------------------------------------------------ 工具
+  var esc = function (s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  };
+  var shuffle = function (a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  };
+  var pick = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+
+  // ------------------------------------------------------------------ 存档
+  function defaults() {
+    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true };
+  }
+  var S;
+  function load() {
+    try {
+      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (o && typeof o === 'object') {
+        var d = defaults();
+        for (var k in d) if (o[k] === undefined) o[k] = d[k];
+        return o;
+      }
+    } catch (e) {}
+    return defaults();
+  }
+  S = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  function bank() {
+    for (var i = 0; i < BANKS.length; i++) if (BANKS[i].id === S.bank) return BANKS[i];
+    return BANKS[0];
+  }
+  function unitOf(id) {
+    var b = bank();
+    for (var i = 0; i < b.units.length; i++) if (b.units[i].id === id) return b.units[i];
+    return null;
+  }
+  function prog(u) {
+    var k = S.bank + ':' + u.id;
+    if (!S.prog[k]) S.prog[k] = { learned: 0, pass: false, stars: 0, best: 0, rewarded: false };
+    return S.prog[k];
+  }
+
+  // ------------------------------------------------------------------ 朗读
+  var voices = [];
+  var hasTTS = ('speechSynthesis' in window);
+  function loadVoices() {
+    if (!hasTTS) return;
+    try { voices = speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); }); } catch (e) { voices = []; }
+  }
+  loadVoices();
+  if (hasTTS) { speechSynthesis.onvoiceschanged = loadVoices; }
+  function speak(text, slow) {
+    if (!hasTTS) { toast('这台设备不支持朗读 😢'); return; }
+    try {
+      speechSynthesis.cancel();
+      loadVoices();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-GB';
+      u.rate = (slow ? 0.5 : 0.88) * (S.rate || 1);
+      u.pitch = 1.05;
+      var v = null, i;
+      for (i = 0; i < voices.length; i++) if (/en-GB/i.test(voices[i].lang)) { v = voices[i]; break; }
+      if (!v) for (i = 0; i < voices.length; i++) if (/en-US/i.test(voices[i].lang)) { v = voices[i]; break; }
+      if (!v && voices.length) v = voices[0];
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  // iOS 需要一次用户手势来解锁语音
+  document.addEventListener('pointerdown', function unlock() {
+    if (hasTTS) {
+      try {
+        var u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0.01; u.rate = 2;
+        speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+    document.removeEventListener('pointerdown', unlock);
+  }, { once: true });
+
+  // ------------------------------------------------------------------ 音效
+  var ac = null;
+  function tone(freq, start, dur, type, gain) {
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    var t0 = ac.currentTime + start;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain || 0.18, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  }
+  function sfx(kind) {
+    if (!S.sfx) return;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      if (kind === 'ok') { tone(880, 0, 0.12, 'triangle', 0.16); tone(1320, 0.08, 0.16, 'triangle', 0.14); }
+      else if (kind === 'no') { tone(220, 0, 0.18, 'sawtooth', 0.1); tone(160, 0.1, 0.22, 'sawtooth', 0.1); }
+      else if (kind === 'win') { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.1, 0.25, 'triangle', 0.16); }); }
+      else if (kind === 'tap') { tone(660, 0, 0.06, 'square', 0.06); }
+      else if (kind === 'hit') { tone(1046, 0, 0.08, 'triangle', 0.14); }
+    } catch (e) {}
+  }
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
+
+  // ------------------------------------------------------------------ 提示 / 彩带
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('on'); }, 1900);
+  }
+  function confetti(n) {
+    var colors = ['#ffc93c', '#7c5cff', '#ff7eb6', '#2fd39b', '#ff5d5d'];
+    for (var i = 0; i < (n || 40); i++) {
+      (function (i) {
+        var d = document.createElement('div');
+        d.className = 'confetti';
+        d.style.left = Math.random() * 100 + 'vw';
+        d.style.background = colors[i % colors.length];
+        d.style.animationDuration = (1.1 + Math.random() * 1.1) + 's';
+        d.style.animationDelay = (Math.random() * 0.35) + 's';
+        d.style.transform = 'rotate(' + Math.random() * 360 + 'deg)';
+        document.body.appendChild(d);
+        setTimeout(function () { d.remove(); }, 2600);
+      })(i);
+    }
+  }
+
+  // ------------------------------------------------------------------ 蛋小黑
+  var MASCOT_SRC = { happy: 'img/danxiaohei.png', wow: 'img/danxiaohuang.png', sad: 'img/cry.png' };
+  function mascot(mood, extra) {
+    mood = mood || 'happy';
+    var src = MASCOT_SRC[mood] || MASCOT_SRC.happy;
+    return '<img class="egg ' + (extra || '') + '" src="' + src + '" alt="蛋仔" draggable="false">';
+  }
+
+  // ------------------------------------------------------------------ 视图状态
+  var V = { name: 'home', u: null, tab: 'learn' };
+  var G = null;     // 学习 / 答题 / 奖励 的临时状态
+  var parentOk = false;
+  var pinBuf = '';
+
+  function go(name, arg) {
+    V = { name: name, u: arg || V.u, tab: V.tab };
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  // ------------------------------------------------------------------ 渲染
+  function render() {
+    var scr = document.getElementById('screen');
+    var tabbar = document.getElementById('tabbar');
+    var html = '', showTab = true;
+    switch (V.name) {
+      case 'home': html = viewHome(); break;
+      case 'piggy': html = viewPiggy(); break;
+      case 'settings': html = viewSettings(); break;
+      case 'unit': html = viewUnit(); showTab = false; break;
+      case 'learn': html = viewLearn(); showTab = false; break;
+      case 'quiz': html = viewQuiz(); showTab = false; break;
+      case 'result': html = viewResult(); showTab = false; break;
+      case 'reward': html = viewReward(); showTab = false; break;
+      case 'parent': html = viewParent(); showTab = false; break;
+      default: html = viewHome();
+    }
+    scr.innerHTML = html;
+    scr.classList.toggle('notab', !showTab);
+    tabbar.classList.toggle('hidden', !showTab);
+    if (showTab) tabbar.innerHTML = '<div class="inner">' +
+      tabItem('home', '🏠', '学习') + tabItem('piggy', '💰', '存钱罐') + tabItem('settings', '⚙️', '设置') + '</div>';
+  }
+  function tabItem(id, ic, label) {
+    return '<button class="tab ' + (V.name === id ? 'on' : '') + '" data-act="go" data-arg="' + id + '">' +
+      '<span class="ic">' + ic + '</span>' + label + '</button>';
+  }
+
+  // ------------------------------------------------------------------ 首页
+  function viewHome() {
+    var b = bank();
+    var doneCount = 0, totalStars = 0;
+    b.units.forEach(function (u) { var p = prog(u); if (p.pass) doneCount++; totalStars += p.stars || 0; });
+    return '' +
+      '<div class="hero">' +
+        '<div class="grow">' +
+          '<h1>蛋仔单词</h1>' +
+          '<div class="small muted">' + esc(b.tag) + ' · 六年级下册</div>' +
+        '</div>' +
+        '<div class="chip y" data-act="go" data-arg="piggy">💰 ¥' + S.balance + '</div>' +
+      '</div>' +
+      '<div class="card" style="background:#fff6cc">' +
+        '<div class="row">' +
+          '<div style="width:74px;flex:none">' + mascot('happy', 'bob') + '</div>' +
+          '<div class="grow">' +
+            '<div class="b" style="font-size:17px">Hi，' + esc(S.name || '珈妮') + '！今天我陪你背单词！</div>' +
+            '<div class="small muted mt8">已通关 <b>' + doneCount + '/' + b.units.length + '</b> 个单元 · 星星 <b>' + totalStars + '</b> ⭐</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="units">' + b.units.map(unitCard).join('') + '</div>' +
+      '<div class="center small muted mt16">学 → 练 → 过关 → 领 5 元零花钱 🎁</div>';
+  }
+
+  function unitCard(u) {
+    var p = prog(u);
+    var n = u.words.length;
+    var pct = Math.round((p.learned / n) * 100);
+    var stars = p.pass ? ('⭐'.repeat(p.stars) + '☆'.repeat(3 - p.stars)) : '';
+    return '<div class="unit ' + (p.pass ? 'done' : '') + '" data-act="openUnit" data-arg="' + u.id + '">' +
+      (p.rewarded ? '<div class="badge">已领奖励</div>' : '') +
+      '<div class="no">' + u.no + '</div>' +
+      '<div class="grow">' +
+        '<div class="tt">' + (u.title ? ('Unit ' + u.no + ' ' + esc(u.title)) : ('Unit ' + u.no + ' · ' + esc(u.theme))) + '</div>' +
+        '<div class="tm">' + (u.title ? (esc(u.theme) + ' · ') : '') + n + ' 词</div>' +
+        '<div class="prog"><div class="bar"><i style="width:' + pct + '%"></i></div>' +
+          '<span class="small b">' + p.learned + '/' + n + '</span>' +
+          '<span class="stars">' + stars + '</span></div>' +
+      '</div>' +
+      '</div>';
+  }
+
+  // ------------------------------------------------------------------ 单元页
+  function viewUnit() {
+    var u = unitOf(V.u); if (!u) return viewHome();
+    var p = prog(u);
+    var body = '';
+    if (V.tab === 'learn') body = unitLearnTab(u, p);
+    else if (V.tab === 'play') body = unitPlayTab(u);
+    else body = unitTestTab(u, p);
+    return '' +
+      '<div class="row" style="margin-bottom:12px">' +
+        '<div class="back" data-act="go" data-arg="home">←</div>' +
+        '<div class="grow"><div class="b" style="font-size:18px">' + (u.title ? ('Unit ' + u.no + ' ' + esc(u.title)) : ('Unit ' + u.no + ' · ' + esc(u.theme))) + '</div>' +
+        '<div class="small muted">' + (u.title ? esc(u.theme) : (u.words.length + ' 个单词')) + '</div></div>' +
+      '</div>' +
+      '<div class="seg">' +
+        segBtn('learn', '📖 学单词', 'learn') + segBtn('play', '🎮 练一练', 'play') + segBtn('test', '🏆 过关', 'test') +
+      '</div>' +
+      '<div class="mt16">' + body + '</div>';
+  }
+  function segBtn(tab, label, cur) {
+    return '<button class="' + (tab === cur ? 'on' : '') + '" data-act="setTab" data-arg="' + tab + '">' + label + '</button>';
+  }
+
+  function unitLearnTab(u, p) {
+    var pct = Math.round((p.learned / u.words.length) * 100);
+    return '' +
+      '<div class="card">' +
+        '<div class="between"><div><div class="b">学习进度</div>' +
+        '<div class="small muted">已经学了 ' + p.learned + ' / ' + u.words.length + ' 个词</div></div>' +
+        '<div class="chip y">' + pct + '%</div></div>' +
+        '<div class="bar mt12"><i style="width:' + pct + '%"></i></div>' +
+        '<button class="btn mt16" data-act="startLearn">▶ 开始卡片学习</button>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="b">📋 本单元单词表</div>' +
+        '<div class="small muted">点一下就能听读音</div>' +
+        '<div class="mt12">' + u.words.map(function (w) {
+          return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w.en) + '">' +
+            '<span style="font-size:22px">' + w.emoji + '</span>' +
+            '<span class="grow"><b>' + esc(w.en) + '</b><br><span class="small muted">' + esc(w.zh) + '</span></span>' +
+            '<span style="font-size:18px">🔊</span></div>';
+        }).join('') + '</div>' +
+      '</div>';
+  }
+
+  function unitPlayTab(u) {
+    return '' +
+      '<div class="card">' +
+        '<div class="b">🎮 三个小游戏，边玩边记</div>' +
+        '<div class="small muted mt8">每局 8 道题，答错会告诉你正确答案。</div>' +
+      '</div>' +
+      '<div class="units mt12">' +
+        playCard('listen', '🎧', '听音选词', '听读音，选出你听到的单词', '#ffe9f5') +
+        playCard('zh2en', '🀄', '中文选英文', '看中文，选出对应的英文', '#e9f6ff') +
+        playCard('spell', '⌨️', '拼写高手', '把打乱的字母/单词拼回正确顺序', '#f0ffe9') +
+      '</div>';
+  }
+  function playCard(mode, ic, title, desc, bg) {
+    return '<div class="unit" style="background:' + bg + '" data-act="startPlay" data-arg="' + mode + '">' +
+      '<div class="no" style="background:#fff">' + ic + '</div>' +
+      '<div class="grow"><div class="tt">' + title + '</div><div class="tm">' + desc + '</div></div>' +
+      '<div style="font-size:20px">▶</div></div>';
+  }
+
+  function unitTestTab(u, p) {
+    var locked = p.learned < Math.ceil(u.words.length * 0.5);
+    return '' +
+      '<div class="card">' +
+        '<div class="row"><div style="width:62px;flex:none">' + mascot(p.pass ? 'happy' : 'happy', 'bob') + '</div>' +
+        '<div class="grow"><div class="b">单元过关测试</div>' +
+        '<div class="small muted">10 道题，答对 8 题就通关！</div></div></div>' +
+        '<div class="mt12 small">' +
+          '<div>🎧 听音选词　🀄 中英互选　⌨️ 拼写</div>' +
+          '<div class="mt8 muted">通关奖励：抓蛋仔小游戏 → 5 元零花钱券</div>' +
+        '</div>' +
+        (p.pass ? '<div class="chip y mt12">已通关 · 最好成绩 ' + p.best + '/10 ' + '⭐'.repeat(p.stars) + '</div>' : '') +
+        (locked ? '<div class="chip mt12">先把单词学一半再来哦（' + p.learned + '/' + u.words.length + '）</div>' : '') +
+        '<button class="btn purple mt16" data-act="startQuiz" ' + (locked ? 'disabled' : '') + '>' +
+          (p.pass ? '再考一次' : '开始过关 →') + '</button>' +
+        (p.pass ? '<button class="btn pink mt12" data-act="openReward">🎁 去领 5 元奖励</button>' : '') +
+      '</div>';
+  }
+
+  // ------------------------------------------------------------------ 卡片学习
+  function startLearn() {
+    G = { i: 0 };
+    V.name = 'learn';
+    render();
+    autoSay();
+  }
+  function viewLearn() {
+    var u = unitOf(V.u); var w = u.words[G.i];
+    var p = prog(u);
+    if (G.i + 1 > p.learned) { p.learned = G.i + 1; save(); }
+    var isLast = G.i === u.words.length - 1;
+    return '' +
+      '<div class="qmeta">' +
+        '<div class="back" data-act="setTab" data-arg="learn">←</div>' +
+        '<div class="grow"><div class="bar"><i style="width:' + Math.round((G.i + 1) / u.words.length * 100) + '%"></i></div></div>' +
+        '<div class="chip">' + (G.i + 1) + '/' + u.words.length + '</div>' +
+      '</div>' +
+      '<div class="wordcard pop">' +
+        '<div class="emoji">' + w.emoji + '</div>' +
+        '<div class="en">' + esc(w.en) + '</div>' +
+        '<div class="ipa">' + esc(w.ipa) + '</div>' +
+        '<div class="zh">' + esc(w.zh) + '</div>' +
+        (w.eg ? '<div class="eg"><div>' + esc(w.eg) + '</div><div class="small muted mt8">' + esc(w.egzh) + '</div></div>' : '') +
+        '<div class="speak">' +
+          '<button class="btn" data-act="say" data-arg="' + esc(w.en) + '">🔊 听一听</button>' +
+          '<button class="btn ghost" data-act="saySlow" data-arg="' + esc(w.en) + '">🐢 慢速</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="row mt16">' +
+        '<button class="btn ghost" data-act="prevWord" ' + (G.i === 0 ? 'disabled' : '') + '>← 上一个</button>' +
+        (isLast
+          ? '<button class="btn mint" data-act="finishLearn">学完啦 🎉</button>'
+          : '<button class="btn" data-act="nextWord">下一个 →</button>') +
+      '</div>' +
+      '<div class="center small muted mt12">跟着读一遍，再点「下一个」</div>';
+  }
+  function autoSay() {
+    var u = unitOf(V.u);
+    if (!u || !G) return;
+    var w = u.words[G.i];
+    setTimeout(function () { speak(w.en); }, 160);
+  }
+
+  // ------------------------------------------------------------------ 出题
+  function buildQ(w, kind, u) {
+    var others = u.words.filter(function (x) { return x.id !== w.id; });
+    var dist = shuffle(others).slice(0, 3);
+    if (kind === 'listen') {
+      return { kind: 'listen', w: w, options: shuffle([w.en].concat(dist.map(function (x) { return x.en; }))), ans: w.en, field: 'en' };
+    }
+    if (kind === 'zh2en') {
+      return { kind: 'zh2en', w: w, options: shuffle([w.en].concat(dist.map(function (x) { return x.en; }))), ans: w.en, field: 'en' };
+    }
+    if (kind === 'en2zh') {
+      var zh = [w.zh];
+      dist.forEach(function (x) { if (zh.indexOf(x.zh) < 0) zh.push(x.zh); });
+      return { kind: 'en2zh', w: w, options: shuffle(zh), ans: w.zh, field: 'zh' };
+    }
+    // spell
+    var isWords = /\s/.test(w.en.trim());
+    var tokens;
+    if (isWords) {
+      tokens = w.en.trim().split(/\s+/).map(function (s) { return s.toLowerCase(); });
+    } else {
+      tokens = w.en.toLowerCase().replace(/[^a-z]/g, '').split('');
+    }
+    return {
+      kind: 'spell', w: w, tokens: shuffle(tokens),
+      ansTokens: isWords ? w.en.trim().split(/\s+/).map(function (s) { return s.toLowerCase(); }) : w.en.toLowerCase().replace(/[^a-z]/g, '').split(''),
+      mode: isWords ? 'words' : 'letters',
+      built: []
+    };
+  }
+
+  function makeQs(u, n, kinds) {
+    var pool = shuffle(u.words);
+    var qs = [];
+    for (var i = 0; i < pool.length && qs.length < n; i++) {
+      qs.push(buildQ(pool[i], pick(kinds), u));
+    }
+    // 词太少时循环补齐
+    while (qs.length < n && pool.length) qs.push(buildQ(pick(pool), pick(kinds), u));
+    return qs.slice(0, n);
+  }
+
+  function startQuiz(mode) {
+    var u = unitOf(V.u);
+    var n = mode === 'quiz' ? 10 : 8;
+    var kinds = mode === 'quiz' ? ['listen', 'zh2en', 'en2zh', 'spell']
+      : mode === 'listen' ? ['listen']
+      : mode === 'zh2en' ? ['zh2en']
+      : ['spell'];
+    G = { unit: u, mode: mode, qs: makeQs(u, n, kinds), i: 0, correct: 0, wrong: [], state: 'ask', picked: null, fb: null };
+    V.name = 'quiz';
+    render();
+    if (G.qs[0].kind === 'listen') setTimeout(function () { speak(G.qs[0].w.en); }, 250);
+  }
+
+  function viewQuiz() {
+    var q = G.qs[G.i];
+    var head = '' +
+      '<div class="qmeta">' +
+        '<div class="back" data-act="quizExit">←</div>' +
+        '<div class="grow"><div class="bar"><i style="width:' + Math.round(G.i / G.qs.length * 100) + '%"></i></div></div>' +
+        '<div class="chip">' + (G.i + 1) + '/' + G.qs.length + '</div>' +
+      '</div>';
+
+    var card = '', opts = '';
+
+    if (q.kind === 'spell') {
+      var slots = '';
+      for (var s = 0; s < q.tokens.length; s++) {
+        if (s < q.built.length) {
+          slots += '<div class="slot" data-act="unbuild" data-arg="' + s + '">' + esc(q.tokens[q.built[s]]) + '</div>';
+        } else {
+          slots += '<div class="slot empty">' + (q.mode === 'letters' ? '_' : '___') + '</div>';
+        }
+      }
+      var chips = q.tokens.map(function (t, i) {
+        var used = q.built.indexOf(i) >= 0;
+        return '<button class="chip-l ' + (used ? 'used' : '') + '" data-act="build" data-arg="' + i + '">' + esc(t) + '</button>';
+      }).join('');
+      card = '<div class="qcard">' +
+        '<div class="qtitle">拼出这个单词</div>' +
+        '<div class="qmain" style="font-size:24px">' + q.w.emoji + ' ' + esc(q.w.zh) + '</div>' +
+        '<div class="mt12"><button class="btn sm" data-act="say" data-arg="' + esc(q.w.en) + '">🔊 再听一次</button></div>' +
+        '</div>' +
+        '<div class="slots">' + slots + '</div>' +
+        '<div class="chips">' + chips + '</div>' +
+        '<button class="btn purple mt16" data-act="checkSpell" ' + (q.built.length === q.tokens.length ? '' : 'disabled') + '>确定 ✓</button>';
+      return head + card + (G.state === 'feedback' ? feedbackHtml() : '');
+    }
+
+    if (q.kind === 'listen') {
+      card = '<div class="qcard">' +
+        '<div class="qtitle">听一听，选出你听到的单词</div>' +
+        '<div class="mt12"><button class="btn" style="min-height:74px;font-size:28px" data-act="say" data-arg="' + esc(q.w.en) + '">🔊</button></div>' +
+        '<div class="small muted mt8">听不清？多点几下，或者用 🐢 慢速</div>' +
+        '<div class="mt8"><button class="btn sm ghost" data-act="saySlow" data-arg="' + esc(q.w.en) + '">🐢 慢速</button></div>' +
+        '</div>';
+    } else if (q.kind === 'zh2en') {
+      card = '<div class="qcard">' +
+        '<div class="qtitle">选出正确的英文</div>' +
+        '<div class="qzh">' + esc(q.w.zh) + '</div>' +
+        '</div>';
+    } else {
+      card = '<div class="qcard">' +
+        '<div class="qtitle">选出正确的中文意思</div>' +
+        '<div class="qmain">' + q.w.emoji + ' ' + esc(q.w.en) + '</div>' +
+        '<div class="ipa" style="color:#7c5cff;font-weight:700">' + esc(q.w.ipa) + '</div>' +
+        '<div class="mt8"><button class="btn sm" data-act="say" data-arg="' + esc(q.w.en) + '">🔊 听读音</button></div>' +
+        '</div>';
+    }
+
+    opts = '<div class="opts">' + q.options.map(function (o, i) {
+      var cls = 'opt';
+      if (G.state === 'feedback') {
+        if (o === q.ans) cls += ' right';
+        else if (i === G.picked) cls += ' wrong';
+      }
+      return '<button class="' + cls + '" data-act="answer" data-arg="' + i + '">' +
+        '<span class="k">' + 'ABCD'[i] + '</span><span class="grow">' + esc(o) + '</span></button>';
+    }).join('') + '</div>';
+
+    return head + card + opts + (G.state === 'feedback' ? feedbackHtml() : '');
+  }
+
+  function feedbackHtml() {
+    if (G.fb === 'ok') return '<div class="center mt16"><span class="chip" style="background:#d9fbee">✅ 太棒了！</span></div>';
+    var q = G.qs[G.i];
+    return '<div class="center mt16"><span class="chip" style="background:#ffe3e3">❌ 正确答案：' + esc(q.w.en) + ' · ' + esc(q.w.zh) + '</span></div>';
+  }
+
+  // ------------------------------------------------------------------ 答题交互
+  function answer(idx) {
+    if (G.state !== 'ask') return;
+    var q = G.qs[G.i];
+    var chosen = q.options[idx];
+    G.picked = idx;
+    G.state = 'feedback';
+    if (chosen === q.ans) {
+      G.correct++; G.fb = 'ok'; sfx('ok'); buzz();
+      speak(q.w.en);
+    } else {
+      G.fb = 'no'; sfx('no'); G.wrong.push(q.w.en);
+    }
+    render();
+    setTimeout(nextQuestion, 1100);
+  }
+  function checkSpell() {
+    if (G.state !== 'ask') return;
+    var q = G.qs[G.i];
+    if (q.built.length !== q.tokens.length) return;
+    var got = q.built.map(function (i) { return q.tokens[i]; }).join(q.mode === 'letters' ? '' : ' ');
+    var want = q.ansTokens.join(q.mode === 'letters' ? '' : ' ');
+    G.state = 'feedback';
+    if (got === want) {
+      G.correct++; G.fb = 'ok'; sfx('ok'); buzz(); speak(q.w.en);
+    } else {
+      G.fb = 'no'; sfx('no'); G.wrong.push(q.w.en); speak(q.w.en);
+    }
+    render();
+    setTimeout(nextQuestion, 1200);
+  }
+  function nextQuestion() {
+    if (G.i + 1 >= G.qs.length) { finishQuiz(); return; }
+    G.i++; G.state = 'ask'; G.picked = null; G.fb = null;
+    var q = G.qs[G.i];
+    if (q.kind === 'spell') q.built = [];
+    render();
+    if (q.kind === 'listen') setTimeout(function () { speak(q.w.en); }, 250);
+  }
+
+  function finishQuiz() {
+    var u = G.unit, p = prog(u);
+    var total = G.qs.length, n = G.correct;
+    var passed = G.mode === 'quiz' && n >= Math.ceil(total * 0.8);
+    var stars = n === total ? 3 : n >= total - 1 ? 2 : n >= Math.ceil(total * 0.8) ? 1 : 0;
+    if (G.mode === 'quiz') {
+      if (n > p.best) p.best = n;
+      if (passed) { p.pass = true; if (stars > p.stars) p.stars = stars; }
+      save();
+    }
+    G.res = { total: total, n: n, passed: passed, stars: stars, mode: G.mode };
+    V.name = 'result';
+    render();
+    if (passed) { sfx('win'); confetti(60); }
+    else if (G.mode === 'quiz') sfx('no');
+  }
+
+  function viewResult() {
+    var r = G.res, u = G.unit;
+    var isQuiz = r.mode === 'quiz';
+    var who = esc(S.name || '珈妮');
+    var title = isQuiz ? (r.passed ? who + '，通关成功！' : '再练一练吧') : who + '，练习完成！';
+    var mood = r.passed || !isQuiz ? (r.n === r.total ? 'wow' : 'happy') : 'sad';
+    var starsHtml = isQuiz ? '<div class="bigstars">' + '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + '</div>' : '';
+    if (r.mode === 'learn') {
+      return '<div class="card center pop" style="padding:24px 18px">' +
+        '<div style="width:110px;margin:0 auto">' + mascot('wow', 'bob') + '</div>' +
+        '<div style="font-size:22px;font-weight:900;margin-top:6px">' + who + '，学完啦！</div>' +
+        '<div class="small muted mt8">Unit ' + u.no + ' 的 ' + r.total + ' 个单词都过了一遍</div>' +
+        '<div class="chip y mt12">现在去「练一练」，然后过关拿奖励 🎁</div>' +
+        '</div>' +
+        '<div class="mt16"><button class="btn" data-act="backUnit">返回 Unit ' + u.no + '</button>' +
+        '<div class="mt12"></div><button class="btn ghost" data-act="go" data-arg="home">回首页</button></div>';
+    }
+    return '' +
+      '<div class="card center pop" style="padding:24px 18px">' +
+        '<div style="width:110px;margin:0 auto">' + mascot(mood, r.passed ? 'bob' : '') + '</div>' +
+        '<div style="font-size:22px;font-weight:900;margin-top:6px">' + title + '</div>' +
+        '<div class="score" style="margin-top:10px">' + r.n + '<span style="font-size:22px;color:#7b7b8c">/' + r.total + '</span></div>' +
+        '<div class="small muted">答对 ' + r.n + ' 题' + (r.n < r.total ? '，错 ' + (r.total - r.n) + ' 题' : '，全对！') + '</div>' +
+        starsHtml +
+        (isQuiz && !r.passed ? '<div class="chip mt8">答对 8 题以上才能通关哦</div>' : '') +
+        (isQuiz && r.passed ? '<div class="chip y mt8">Unit ' + u.no + ' 通关！可以领奖励啦 🎁</div>' : '') +
+      '</div>' +
+      (G.wrong && G.wrong.length ? '<div class="card mt12"><div class="b">📌 这些词再记一下</div><div class="mt8">' +
+        G.wrong.map(function (w) { return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w) + '"><span class="grow"><b>' + esc(w) + '</b></span><span>🔊</span></div>'; }).join('') +
+        '</div></div>' : '') +
+      '<div class="mt16">' +
+        (isQuiz && r.passed ? '<button class="btn pink" data-act="openReward">🎁 去抓蛋仔领 5 元</button><div class="mt12"></div>' : '') +
+        (isQuiz && r.passed ? '' : '') +
+        '<button class="btn" data-act="retryQuiz">🔁 再来一次</button>' +
+        '<div class="mt12"></div>' +
+        '<button class="btn ghost" data-act="backUnit">返回 Unit ' + u.no + '</button>' +
+      '</div>';
+  }
+
+  // ------------------------------------------------------------------ 抓蛋仔（奖励小游戏）
+  var RG = null;
+  function openReward() {
+    var u = unitOf(V.u);
+    G = { unit: u };
+    RG = null;
+    V.name = 'reward';
+    render();
+  }
+  function viewReward() {
+    var u = G.unit, p = prog(u);
+    if (RG && RG.state === 'playing') {
+      var holes = '';
+      for (var i = 0; i < 9; i++) {
+        holes += '<div class="hole" data-act="whack" data-arg="' + i + '"><div class="mole">' + mascot('happy') + '</div></div>';
+      }
+      return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
+        '<div class="grow b">抓蛋仔 · 抓到 5 只</div><div class="chip y">' + RG.caught + '/5</div></div>' +
+        '<div class="card flat" style="padding:12px"><div class="small b center">点蛋小黑！15 秒内抓到 5 只就赢 🎯</div>' +
+        '<div class="timerbar" id="timerbar"><i></i></div></div>' +
+        '<div class="holes">' + holes + '</div>';
+    }
+    if (RG && RG.state === 'done') {
+      if (RG.caught >= 5) {
+        var already = p.rewarded || (S.pending && S.pending.unitId === u.id);
+        return '<div class="card center pop" style="padding:24px 18px">' +
+          '<div style="width:110px;margin:0 auto">' + mascot('wow', 'bob') + '</div>' +
+          '<div style="font-size:22px;font-weight:900">抓到 ' + RG.caught + ' 只蛋仔！</div>' +
+          '<div class="small muted mt8">你赢得了 5 元零花钱券 🎟️</div>' +
+          (already
+            ? '<div class="chip mt16" data-act="go" data-arg="piggy">' + (p.rewarded ? '这个单元的奖励已经领过啦 → 看存钱罐' : '已经向爸爸发出请求啦 → 看存钱罐') + '</div>'
+            : '<button class="btn pink mt16" data-act="askMoney">向爸爸要 5 元 💰</button>') +
+          '<button class="btn ghost mt12" data-act="closeReward">返回</button>' +
+          '</div>';
+      }
+      return '<div class="card center pop" style="padding:24px 18px">' +
+        '<div style="width:110px;margin:0 auto">' + mascot('sad') + '</div>' +
+        '<div style="font-size:20px;font-weight:900">抓到 ' + RG.caught + ' 只，还差 ' + (5 - RG.caught) + ' 只</div>' +
+        '<div class="small muted mt8">手快一点，蛋小黑就跑掉啦！</div>' +
+        '<button class="btn mt16" data-act="playReward">再玩一次</button>' +
+        '<button class="btn ghost mt12" data-act="closeReward">返回</button>' +
+        '</div>';
+    }
+    return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
+      '<div class="grow b">奖励小游戏</div><div class="chip y">Unit ' + u.no + '</div></div>' +
+      '<div class="card center" style="padding:22px 16px">' +
+        '<div style="width:120px;margin:0 auto">' + mascot('happy', 'bob') + '</div>' +
+        '<div style="font-size:20px;font-weight:900;margin-top:8px">抓蛋仔</div>' +
+        '<div class="small muted mt8">15 秒内点中 5 只蛋小黑，<br>就能拿到 <b>5 元零花钱券</b> 🎟️</div>' +
+        (p.rewarded ? '<div class="chip mt12">这个单元已经领过奖励了</div>' : '') +
+        '<button class="btn mint mt16" data-act="playReward">开始抓！</button>' +
+        '<button class="btn ghost mt12" data-act="closeReward">先不玩</button>' +
+      '</div>';
+  }
+
+  var rewardTimer = null;
+  function playReward() {
+    if (RG) { clearInterval(rewardTimer); }
+    RG = { state: 'playing', caught: 0, end: Date.now() + 15000, slots: [null, null, null, null, null, null, null, null, null] };
+    render();
+    rewardTimer = setInterval(rewardTick, 110);
+  }
+  function rewardTick() {
+    if (!RG || RG.state !== 'playing') return;
+    var left = RG.end - Date.now();
+    var bar = document.querySelector('#timerbar i');
+    if (bar) bar.style.width = Math.max(0, left / 15000 * 100) + '%';
+    if (left <= 0) { finishReward(); return; }
+    if (Math.random() < 0.42) {
+      var free = [];
+      for (var i = 0; i < 9; i++) if (RG.slots[i] === null) free.push(i);
+      if (free.length) {
+        var idx = pick(free);
+        var el = document.querySelector('.hole[data-arg="' + idx + '"]');
+        if (el) el.classList.add('up');
+        RG.slots[idx] = setTimeout((function (i) {
+          return function () {
+            if (!RG || RG.state !== 'playing') return;
+            RG.slots[i] = null;
+            var e = document.querySelector('.hole[data-arg="' + i + '"]');
+            if (e) e.classList.remove('up');
+          };
+        })(idx), 700 + Math.random() * 250);
+      }
+    }
+  }
+  function whack(idx) {
+    if (!RG || RG.state !== 'playing') return;
+    if (RG.slots[idx] === null) return;
+    clearTimeout(RG.slots[idx]);
+    RG.slots[idx] = null;
+    var el = document.querySelector('.hole[data-arg="' + idx + '"]');
+    if (el) { el.classList.remove('up'); el.classList.add('hit'); setTimeout(function () { el.classList.remove('hit'); }, 160); }
+    RG.caught++;
+    sfx('hit'); buzz();
+    var chip = document.querySelector('.qmeta .chip');
+    if (chip) chip.textContent = RG.caught + '/5';
+    if (RG.caught >= 5) finishReward();
+  }
+  function finishReward() {
+    clearInterval(rewardTimer);
+    if (RG && RG.state === 'playing') { RG.state = 'done'; render(); if (RG.caught >= 5) { sfx('win'); confetti(50); } else sfx('no'); }
+  }
+
+  function askMoney() {
+    var u = G.unit, p = prog(u);
+    if (p.rewarded) { toast('这个单元的奖励已经领过啦'); return; }
+    if (S.pending) { toast('还有一笔等爸爸确认呢'); V.name = 'piggy'; render(); return; }
+    S.pending = { code: String(100000 + Math.floor(Math.random() * 900000)), t: Date.now(), unit: 'Unit ' + u.no, unitId: u.id, bank: S.bank };
+    save();
+    sfx('win');
+    V.name = 'piggy';
+    render();
+  }
+
+  // ------------------------------------------------------------------ 存钱罐
+  function viewPiggy() {
+    var p = S.pending;
+    return '' +
+      '<div class="hero">' +
+        '<div class="grow"><h1>我的存钱罐</h1><div class="small muted">每次通关都能挣 5 元</div></div>' +
+        '<div class="chip" data-act="goParent">👨‍👩‍👧 家长</div>' +
+      '</div>' +
+      '<div class="card" style="background:#fff6cc">' +
+        '<div class="small b muted">' + esc(S.name || '珈妮') + ' 现在存了</div>' +
+        '<div class="balance">¥' + S.balance.toFixed(0) + '<span style="font-size:16px;font-weight:700;color:#7b7b8c"> 元</span></div>' +
+        '<div class="small muted mt8">每通关一个单元 → 抓蛋仔 → 向爸爸要 5 元</div>' +
+      '</div>' +
+      (p ? '<div class="card mt12" style="background:#fff">' +
+        '<div class="b">⏳ 等爸爸确认</div>' +
+        '<div class="small muted mt8">把下面这个口令给爸爸看，爸爸在「家长模式」里确认后，5 元就到账啦。</div>' +
+        '<div class="code mt12">' + p.code + '</div>' +
+        '<div class="small muted mt12 center">' + esc(p.unit) + ' · ' + fmt(p.t) + '</div>' +
+        '</div>' : '') +
+      '<div class="card mt12">' +
+        '<div class="b">🧾 零花钱记录</div>' +
+        (S.ledger.length ? '<div class="ledger">' + S.ledger.map(function (l) {
+          return '<div class="led"><span style="font-size:20px">🪙</span>' +
+            '<span class="grow"><b>' + esc(l.unit) + ' 通关奖励</b><br><span class="tiny muted">' + fmt(l.t) + ' · 口令 ' + l.code + '</span></span>' +
+            '<span class="amt">+¥' + l.amt + '</span></div>';
+        }).join('') + '</div>' : '<div class="small muted mt8">还没有记录，快去闯关吧！</div>') +
+      '</div>';
+  }
+  function fmt(t) {
+    var d = new Date(t);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function goParent() {
+    parentOk = false; pinBuf = '';
+    V.name = 'parent';
+    render();
+  }
+  function viewParent() {
+    if (!parentOk) {
+      var dots = '';
+      for (var i = 0; i < 4; i++) dots += '<div class="slot' + (i < pinBuf.length ? '' : ' empty') + '" style="width:52px;height:58px;font-size:24px">' + (i < pinBuf.length ? '●' : '') + '</div>';
+      var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '清空', '0', '⌫'];
+      return '<div class="row" style="margin-bottom:12px"><div class="back" data-act="go" data-arg="home">←</div>' +
+        '<div class="grow b" style="font-size:18px">家长模式</div></div>' +
+        '<div class="card center">' +
+          '<div class="b">输入家长密码</div><div class="small muted mt8">默认密码 8888</div>' +
+          '<div class="row mt16" style="justify-content:center;gap:8px">' + dots + '</div>' +
+          '<div class="mt16" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">' +
+            keys.map(function (k) {
+              return '<button class="btn ghost" style="min-height:56px;font-size:20px" data-act="pin" data-arg="' + k + '">' + k + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>';
+    }
+    var pend = S.pending;
+    return '<div class="row" style="margin-bottom:12px"><div class="back" data-act="go" data-arg="piggy">←</div>' +
+      '<div class="grow b" style="font-size:18px">家长模式 · 已解锁</div></div>' +
+      '<div class="card">' +
+        '<div class="b">待确认的零花钱请求</div>' +
+        (pend ? '<div class="mt12">' +
+          '<div class="row"><span style="font-size:26px">🧒</span><div class="grow"><b>' + esc(S.name || '珈妮') + ' 申请提现</b><br>' +
+          '<span class="small muted">' + esc(pend.unit) + ' 通关奖励 · ' + fmt(pend.t) + '</span></div><div class="chip y">¥5</div></div>' +
+          '<div class="code mt12">' + pend.code + '</div>' +
+          '<div class="small muted mt8 center">核对孩子手机上的口令是否一致</div>' +
+          '<button class="btn mint mt12" data-act="confirmPay">✅ 已经给她 5 元</button>' +
+          '<button class="btn ghost mt12" data-act="rejectPay">先不给</button>' +
+          '</div>' : '<div class="small muted mt8">现在没有待确认的请求。</div>') +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="b">👨‍👩‍👧 家长设置</div>' +
+        '<div class="small muted mt8">当前密码：••••　（点下面按钮可以修改）</div>' +
+        '<button class="btn ghost mt12" data-act="changePin">修改家长密码</button>' +
+        '<button class="btn ghost mt12" data-act="resetAll">清空全部学习进度和存钱罐</button>' +
+      '</div>';
+  }
+  function pin(k) {
+    if (k === '清空') { pinBuf = ''; render(); return; }
+    if (k === '⌫') { pinBuf = pinBuf.slice(0, -1); render(); return; }
+    if (pinBuf.length >= 4) return;
+    pinBuf += k;
+    sfx('tap');
+    if (pinBuf.length === 4) {
+      if (pinBuf === S.pin) { parentOk = true; render(); }
+      else { pinBuf = ''; toast('密码不对哦'); sfx('no'); render(); }
+      return;
+    }
+    render();
+  }
+  function confirmPay() {
+    var p = S.pending; if (!p) return;
+    S.balance = (S.balance || 0) + 5;
+    S.ledger.unshift({ t: Date.now(), amt: 5, unit: p.unit, code: p.code });
+    var k = p.bank + ':' + p.unitId;
+    if (!S.prog[k]) S.prog[k] = { learned: 0, pass: false, stars: 0, best: 0, rewarded: false };
+    S.prog[k].rewarded = true;
+    S.pending = null;
+    save();
+    sfx('ok');
+    toast('已确认，5 元已到账 🎉');
+    render();
+  }
+  function rejectPay() {
+    S.pending = null; save(); toast('已取消这笔请求'); render();
+  }
+  function changePin() {
+    var np = window.prompt('输入新的 4 位数字密码', '');
+    if (np === null) return;
+    if (!/^\d{4}$/.test(np)) { toast('请输入 4 位数字'); return; }
+    S.pin = np; save(); toast('密码已修改');
+  }
+  function resetAll() {
+    if (!window.confirm('确定要清空全部学习进度和存钱罐吗？')) return;
+    var pinKeep = S.pin;
+    S = defaults(); S.pin = pinKeep; save();
+    parentOk = false; V = { name: 'home', u: null, tab: 'learn' };
+    render();
+    toast('已清空');
+  }
+
+  // ------------------------------------------------------------------ 设置
+  function viewSettings() {
+    var rates = [[0.85, '慢'], [1, '正常'], [1.15, '快']];
+    return '' +
+      '<div class="hero"><div class="grow"><h1>设置</h1><div class="small muted">选对教材版本最重要</div></div></div>' +
+      '<div class="card">' +
+        '<div class="b">📚 教材版本</div>' +
+        '<div class="small muted">看看你课本 Unit 1 的标题是哪一个</div>' +
+        '<div class="mt12">' + BANKS.map(function (b) {
+          return '<div class="unit" style="margin-bottom:10px;' + (b.id === S.bank ? 'background:#fff6cc' : '') + '" data-act="setBank" data-arg="' + b.id + '">' +
+            '<div class="no" style="background:#fff">' + (b.id === S.bank ? '✓' : '') + '</div>' +
+            '<div class="grow"><div class="tt">' + esc(b.tag) + '</div><div class="tm">' + esc(b.desc) + ' · ' + b.total + ' 词</div></div>' +
+            '</div>';
+        }).join('') + '</div>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="between"><div><div class="b">👧 小朋友的名字</div><div class="small muted">会显示在首页和成绩页</div></div>' +
+        '<button class="btn sm" data-act="setName">' + esc(S.name || '珈妮') + ' ✏️</button></div>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="b">🔊 朗读语速</div>' +
+        '<div class="seg mt12">' + rates.map(function (r) {
+          return '<button class="' + (S.rate === r[0] ? 'on' : '') + '" data-act="setRate" data-arg="' + r[0] + '">' + r[1] + '</button>';
+        }).join('') + '</div>' +
+        '<button class="btn ghost mt12" data-act="testSay">试一试朗读 “hello”</button>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="between"><div><div class="b">音效</div><div class="small muted">答对答错的提示音</div></div>' +
+        '<button class="btn sm ' + (S.sfx ? '' : 'ghost') + '" data-act="toggleSfx">' + (S.sfx ? '开' : '关') + '</button></div>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<button class="btn ghost" data-act="goParent">👨‍👩‍👧 家长模式（查看提现 / 改密码）</button>' +
+        '<div class="mt12"></div>' +
+        '<button class="btn ghost" data-act="go" data-arg="piggy">💰 我的存钱罐</button>' +
+      '</div>' +
+      '<div class="center tiny muted mt16">蛋仔单词 · 人教版PEP 六年级下册 · 本地运行，不上传任何数据</div>';
+  }
+
+  // ------------------------------------------------------------------ 动作表
+  var ACT = {
+    go: function (a) { V.tab = 'learn'; go(a); },
+    setTab: function (a) {
+      if (V.name === 'learn') { V.name = 'unit'; }
+      V.tab = a; render(); window.scrollTo(0, 0);
+    },
+    openUnit: function (a) { V = { name: 'unit', u: a, tab: 'learn' }; render(); window.scrollTo(0, 0); },
+    startLearn: function () { startLearn(); },
+    say: function (a) { speak(a); },
+    saySlow: function (a) { speak(a, true); },
+    nextWord: function () { G.i++; G.auto = 1; render(); autoSay(); },
+    prevWord: function () { if (G.i > 0) { G.i--; render(); autoSay(); } },
+    finishLearn: function () {
+      var u = unitOf(V.u); var p = prog(u); p.learned = u.words.length; save();
+      sfx('win');
+      G = { unit: u };
+      V.name = 'result';
+      G.res = { total: u.words.length, n: u.words.length, passed: false, stars: 0, mode: 'learn' };
+      render();
+    },
+    startPlay: function (a) { startQuiz(a); },
+    startQuiz: function () { startQuiz('quiz'); },
+    answer: function (a) { answer(parseInt(a, 10)); },
+    build: function (a) {
+      var q = G.qs[G.i]; var i = parseInt(a, 10);
+      if (G.state !== 'ask' || q.built.indexOf(i) >= 0) return;
+      q.built.push(i); sfx('tap'); render();
+    },
+    unbuild: function (a) {
+      var q = G.qs[G.i]; var i = parseInt(a, 10);
+      if (G.state !== 'ask') return;
+      q.built.splice(i, 1); sfx('tap'); render();
+    },
+    checkSpell: function () { checkSpell(); },
+    quizExit: function () { V = { name: 'unit', u: V.u, tab: V.tab === 'learn' ? 'learn' : (G && G.mode === 'quiz' ? 'test' : 'play') }; render(); },
+    retryQuiz: function () {
+      if (!G.mode || G.mode === 'learn') { V = { name: 'unit', u: V.u, tab: 'learn' }; render(); return; }
+      startQuiz(G.mode);
+    },
+    backUnit: function () { V = { name: 'unit', u: V.u, tab: G.mode === 'quiz' ? 'test' : (G.mode === 'learn' ? 'learn' : 'play') }; render(); },
+    openReward: function () { V.u = V.u || (G && G.unit && G.unit.id); openReward(); },
+    playReward: function () { playReward(); },
+    whack: function (a) { whack(parseInt(a, 10)); },
+    closeReward: function () { clearInterval(rewardTimer); V = { name: 'unit', u: V.u, tab: 'test' }; render(); },
+    askMoney: function () { askMoney(); },
+    goParent: function () { goParent(); },
+    pin: function (a) { pin(a); },
+    confirmPay: function () { confirmPay(); },
+    rejectPay: function () { rejectPay(); },
+    changePin: function () { changePin(); },
+    resetAll: function () { resetAll(); },
+    setBank: function (a) { S.bank = a; save(); render(); toast('已切换教材版本'); },
+    setRate: function (a) { S.rate = parseFloat(a); save(); render(); },
+    toggleSfx: function () { S.sfx = !S.sfx; save(); render(); if (S.sfx) sfx('ok'); },
+    testSay: function () { speak('Hello! Nice to meet you.'); },
+    setName: function () {
+      var n = window.prompt('小朋友的名字', S.name || '珈妮');
+      if (n === null) return;
+      n = n.trim().slice(0, 8);
+      if (!n) return;
+      S.name = n; save(); render(); toast('好的，' + n + '！');
+    }
+  };
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var arg = el.getAttribute('data-arg');
+    if (ACT[act]) { e.preventDefault(); ACT[act](arg, el, e); }
+  });
+
+  // ------------------------------------------------------------------ 启动
+  window.addEventListener('load', function () {
+    render();
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+  });
+  // 调试用
+  window.__egg = { S: function () { return S; }, V: function () { return V; }, G: function () { return G; } };
+})();
