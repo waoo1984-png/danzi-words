@@ -24,7 +24,7 @@
 
   // ------------------------------------------------------------------ 存档
   function defaults() {
-    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null };
+    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null, allBest: {}, reads: {} };
   }
   var S;
   function load() {
@@ -110,7 +110,8 @@
     { id: 'streak3', icon: '🔥', name: '连续打卡 3 天', desc: '连续 3 天来学单词' },
     { id: 'all_learn', icon: '📚', name: '全书学完', desc: '整册单词都学一遍' },
     { id: 'stars9', icon: '⭐', name: '九星达人', desc: '累计拿到 9 颗星' },
-    { id: 'rich10', icon: '💰', name: '小富翁', desc: '存钱罐攒到 10 元' }
+    { id: 'rich10', icon: '💰', name: '小富翁', desc: '存钱罐攒到 10 元' },
+    { id: 'all_pass', icon: '🎯', name: '全能蛋仔', desc: '整册大挑战 20 题过 16' }
   ];
   function checkBadges() {
     var got = [];
@@ -128,11 +129,142 @@
     if (allLearned) unlock('all_learn');
     if (stars >= 9) unlock('stars9');
     if ((S.balance || 0) >= 10) unlock('rich10');
+    if (S.flags && S.flags.allPass) unlock('all_pass');
     if (got.length) save();
     return got;
   }
   function badgeNames(ids) {
     return ids.map(function (id) { for (var i = 0; i < BADGES.length; i++) if (BADGES[i].id === id) return BADGES[i].icon + ' ' + BADGES[i].name; return ''; }).filter(Boolean);
+  }
+
+  // ------------------------------------------------------------------ 读音对比（录自己的读音，和标准对比）
+  var REC = { w: null, state: 'idle', url: null, stream: null, chunks: [], err: null, prev: null }
+  var mediaRec = null;
+
+  function recOpen(wid) {
+    var w = null;
+    bank().units.forEach(function (u) { u.words.forEach(function (x) { if (x.id === wid) w = x; }); });
+    if (!w) return;
+    recStop(true);
+    REC = { w: w, state: 'idle', url: null, stream: null, chunks: [], err: null, prev: V };
+    V = { name: 'rec', u: V.u, tab: V.tab };
+    render();
+    speak(w.en);
+  }
+  function recClose() {
+    recStop(true);
+    if (REC.url) { try { URL.revokeObjectURL(REC.url); } catch (e) {} }
+    V = REC.prev || { name: 'home', u: null, tab: 'learn' };
+    REC.state = 'idle'; REC.url = null;
+    render();
+  }
+  function recStop(silent) {
+    try { if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); } catch (e) {}
+    mediaRec = null;
+    try { if (REC.stream) REC.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    REC.stream = null;
+  }
+  function recToggle() {
+    if (REC.state === 'recording') { REC.state = 'stopping'; recStop(); render(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      REC.err = '这台设备/浏览器不支持录音（要用 https 打开才行）'; render(); return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      REC.stream = stream;
+      var mime = '', cands = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+      for (var i = 0; i < cands.length; i++) if (window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(cands[i])) { mime = cands[i]; break; }
+      var mr;
+      try { mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+      catch (e) { REC.err = '录音启动失败：' + (e.message || e); REC.state = 'idle'; render(); return; }
+      mediaRec = mr; REC.chunks = [];
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) REC.chunks.push(e.data); };
+      mr.onstop = function () {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        if (REC.chunks.length) {
+          var blob = new Blob(REC.chunks, { type: mime || 'audio/mp4' });
+          if (REC.url) { try { URL.revokeObjectURL(REC.url); } catch (e) {} }
+          REC.url = URL.createObjectURL(blob);
+          REC.state = 'recorded'; REC.err = null;
+        } else { REC.state = 'idle'; }
+        if (V.name === 'rec') render();
+      };
+      try { mr.start(); } catch (e) { REC.err = '录音启动失败'; render(); return; }
+      REC.state = 'recording'; REC.err = null; render();
+    }).catch(function (e) {
+      REC.err = (e && e.name === 'NotAllowedError') ? '没拿到麦克风权限：请在浏览器设置里允许使用麦克风' : ('麦克风打不开：' + ((e && e.message) || e));
+      REC.state = 'idle'; render();
+    });
+  }
+  function recPlayMine() {
+    if (!REC.url) return;
+    try { new Audio(REC.url).play(); } catch (e) {}
+  }
+  function recCompare() {
+    if (!REC.url) return;
+    speakThen(REC.w.en, function () { setTimeout(recPlayMine, 250); });
+  }
+  function recRate(kind) {
+    if (!REC.w) return;
+    S.reads = S.reads || {};
+    var k = REC.w.id;
+    if (!S.reads[k]) S.reads[k] = { good: 0, bad: 0 };
+    S.reads[k][kind === 'good' ? 'good' : 'bad']++;
+    save();
+    toast(kind === 'good' ? '👍 像！读得真好' : '🤔 再听一遍标准，多练几次就好');
+    if (kind === 'good') sfx('ok'); else sfx('tap');
+  }
+  function speakThen(text, cb) {
+    if (!hasTTS) { cb(); return; }
+    try {
+      speechSynthesis.cancel();
+      loadVoices();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-GB'; u.rate = 0.84 * (S.rate || 1); u.pitch = 1.05;
+      var v = null, i;
+      for (i = 0; i < voices.length; i++) if (/en-GB/i.test(voices[i].lang)) { v = voices[i]; break; }
+      if (!v) for (i = 0; i < voices.length; i++) if (/en-US/i.test(voices[i].lang)) { v = voices[i]; break; }
+      if (!v && voices.length) v = voices[0];
+      if (v) u.voice = v;
+      var done = false;
+      function fin() { if (done) return; done = true; setTimeout(cb, 150); }
+      u.onend = fin; u.onerror = function () { setTimeout(fin, 300); };
+      speechSynthesis.speak(u);
+      setTimeout(fin, Math.max(1500, text.length * 110 + 900));
+    } catch (e) { cb(); }
+  }
+  function viewRec() {
+    var w = REC.w; if (!w) return viewHome();
+    var recording = REC.state === 'recording';
+    var has = !!(REC.url && REC.state === 'recorded');
+    var rr = (S.reads || {})[w.id] || { good: 0, bad: 0 };
+    return '' +
+      '<div class="qmeta"><div class="back" data-act="recClose">←</div>' +
+        '<div class="grow b" style="font-size:18px">🎤 读音对比</div>' +
+        (rr.good ? '<div class="chip y">👍 ×' + rr.good + '</div>' : '') +
+      '</div>' +
+      '<div class="wordcard pop">' +
+        '<div class="emoji">' + w.emoji + '</div>' +
+        '<div class="en">' + esc(w.en) + '</div>' +
+        '<div class="ipa">' + esc(w.ipa) + '</div>' +
+        '<div class="zh">' + esc(w.zh) + '</div>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="small b">① 先听标准读音</div>' +
+        '<button class="btn mt8" data-act="recSay">🔊 听标准</button>' +
+        '<div class="small b mt16">② 读一遍，录下来</div>' +
+        '<button class="btn mt8 ' + (recording ? 'pink' : 'ghost') + '" data-act="recToggle">' +
+          (recording ? '⏺ 录音中… 点一下停' : (has ? '🎤 再录一次' : '🎤 开始录音')) + '</button>' +
+        '<div class="small b mt16">③ 标准读 → 我的 → 对比</div>' +
+        '<div class="row mt8">' +
+          '<button class="btn ghost" data-act="recPlay" ' + (has ? '' : 'disabled') + '>▶️ 听我的</button>' +
+          '<button class="btn mint" data-act="recCompare" ' + (has ? '' : 'disabled') + '>🔁 对比播放</button>' +
+        '</div>' +
+        (has ? '<div class="mt16"><div class="small b">④ 像不像？自己评一评</div><div class="row mt8">' +
+          '<button class="btn" data-act="recRate" data-arg="good">😀 像！</button>' +
+          '<button class="btn ghost" data-act="recRate" data-arg="bad">🤔 再练练</button></div></div>' : '') +
+        (REC.err ? '<div class="small mt12" style="color:#ff5d5d">' + esc(REC.err) + '</div>' : '') +
+      '</div>' +
+      '<div class="center small muted mt12">录音只存在这台手机上，不会上传 · 读的时候离麦克风近一点</div>';
   }
 
   // ------------------------------------------------------------------ 朗读
@@ -321,6 +453,7 @@
       case 'reward': html = viewReward(); showTab = false; break;
       case 'wrong': html = viewWrong(); showTab = false; break;
       case 'badges': html = viewBadges(); showTab = false; break;
+      case 'rec': html = viewRec(); showTab = false; break;
       case 'parent': html = viewParent(); showTab = false; break;
       default: html = viewHome();
     }
@@ -363,6 +496,12 @@
       '<div class="duo mt12">' +
         '<div class="mini" data-act="openWrong"><span class="ic">🔁</span><div><div class="tt">错词本</div><div class="ss">' + wrongCount() + ' 个词待复习</div></div></div>' +
         '<div class="mini" data-act="openBadges"><span class="ic">🏅</span><div><div class="tt">成就</div><div class="ss">' + Object.keys(S.badges).length + '/' + BADGES.length + ' 已解锁</div></div></div>' +
+      '</div>' +
+      '<div class="mini mt12" data-act="startAll">' +
+        '<span class="ic">🎯</span>' +
+        '<div class="grow"><div class="tt">整册大挑战 · 20 题</div>' +
+        '<div class="ss">整册单词混着考 · 最高 ' + ((S.allBest || {})[S.bank] || 0) + ' / 20</div></div>' +
+        '<span style="font-size:20px">›</span>' +
       '</div>' +
       '<div class="units">' + b.units.map(unitCard).join('') + '</div>' +
       '<div class="center small muted mt16">学 → 练 → 过关 → 领 5 元零花钱 🎁</div>';
@@ -427,6 +566,7 @@
           return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w.en) + '">' +
             '<span style="font-size:22px">' + w.emoji + '</span>' +
             '<span class="grow"><b>' + esc(w.en) + '</b><br><span class="small muted">' + esc(w.zh) + '</span></span>' +
+            '<span style="font-size:18px;margin-right:10px" data-act="recWord" data-arg="' + esc(w.id) + '">🎤</span>' +
             '<span style="font-size:18px">🔊</span></div>';
         }).join('') + '</div>' +
       '</div>';
@@ -497,6 +637,7 @@
         '<div class="speak">' +
           '<button class="btn" data-act="say" data-arg="' + esc(w.en) + '">🔊 听一听</button>' +
           '<button class="btn ghost" data-act="saySlow" data-arg="' + esc(w.en) + '">🐢 慢速</button>' +
+          '<button class="btn ghost" data-act="recWord" data-arg="' + esc(w.id) + '">🎤 跟读</button>' +
         '</div>' +
       '</div>' +
       '<div class="row mt16">' +
@@ -566,6 +707,20 @@
       qs.push(q);
     }
     G = { unit: bank().units[0], mode: 'wrong', qs: qs, i: 0, correct: 0, wrong: [], state: 'ask', picked: null, fb: null };
+    V.name = 'quiz';
+    render();
+    if (qs[0].kind === 'listen') setTimeout(function () { speak(qs[0].w.en); }, 250);
+  }
+  function startAllQuiz() {
+    var b = bank(), pool = [];
+    b.units.forEach(function (u) { u.words.forEach(function (w) { pool.push({ w: w, u: u }); }); });
+    pool = shuffle(pool);
+    var kinds = ['listen', 'zh2en', 'en2zh', 'spell'], qs = [], n = Math.min(20, pool.length);
+    for (var i = 0; i < n; i++) {
+      var q = buildQ(pool[i].w, pick(kinds), pool[i].u);
+      q.uid = pool[i].u.id; qs.push(q);
+    }
+    G = { unit: { id: 'all', no: 0, title: '', theme: '', words: [] }, mode: 'all', qs: qs, i: 0, correct: 0, wrong: [], state: 'ask', picked: null, fb: null };
     V.name = 'quiz';
     render();
     if (qs[0].kind === 'listen') setTimeout(function () { speak(qs[0].w.en); }, 250);
@@ -703,15 +858,24 @@
   function finishQuiz() {
     var u = G.unit, p = prog(u);
     var total = G.qs.length, n = G.correct;
-    var passed = G.mode === 'quiz' && n >= Math.ceil(total * 0.8);
+    var passed = (G.mode === 'quiz' || G.mode === 'all') && n >= Math.ceil(total * 0.8);
     var stars = n === total ? 3 : n >= total - 1 ? 2 : n >= Math.ceil(total * 0.8) ? 1 : 0;
     if (G.mode === 'quiz') {
       if (n > p.best) p.best = n;
       if (passed) { p.pass = true; if (stars > p.stars) p.stars = stars; }
       save();
     }
+    if (G.mode === 'all') {
+      S.allBest = S.allBest || {};
+      if (n > (S.allBest[S.bank] || 0)) S.allBest[S.bank] = n;
+      if (passed) S.flags.allPass = 1;
+      save();
+    }
     if (G.mode === 'quiz' && n === total) S.flags.perfect = 1;
     logDay(0, 1);
+    var dk = dayKey();
+    S.days[dk].t = (S.days[dk].t || 0) + total;
+    S.days[dk].c = (S.days[dk].c || 0) + n;
     var nb = checkBadges();
     G.res = { total: total, n: n, passed: passed, stars: stars, mode: G.mode };
     G.newBadges = nb;
@@ -726,10 +890,13 @@
     var r = G.res, u = G.unit;
     var isQuiz = r.mode === 'quiz';
     var isWrong = r.mode === 'wrong';
+    var isAll = r.mode === 'all';
     var who = esc(S.name || '珈妮');
-    var title = isQuiz ? (r.passed ? who + '，通关成功！' : '再练一练吧') : (isWrong ? who + '，错词复习完成！' : who + '，练习完成！');
-    var mood = r.passed || !isQuiz ? (r.n === r.total ? 'wow' : 'happy') : 'sad';
-    var starsHtml = isQuiz ? '<div class="bigstars">' + '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + '</div>' : '';
+    var title = isQuiz ? (r.passed ? who + '，通关成功！' : '再练一练吧')
+      : isAll ? (r.passed ? '🏆 整册大挑战通过！' : who + '，再挑战一次吧')
+      : (isWrong ? who + '，错词复习完成！' : who + '，练习完成！');
+    var mood = (isQuiz || isAll) ? (r.passed ? (r.n === r.total ? 'wow' : 'happy') : 'sad') : (r.n === r.total ? 'wow' : 'happy');
+    var starsHtml = (isQuiz || isAll) ? '<div class="bigstars">' + '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + '</div>' : '';
     if (r.mode === 'learn') {
       return '<div class="card center pop" style="padding:24px 18px">' +
         '<div style="width:110px;margin:0 auto">' + mascot('wow', 'bob') + '</div>' +
@@ -749,6 +916,7 @@
         starsHtml +
         (isQuiz && !r.passed ? '<div class="chip mt8">答对 8 题以上才能通关哦</div>' : '') +
         (isQuiz && r.passed ? '<div class="chip y mt8">Unit ' + u.no + ' 通关！可以领奖励啦 🎁</div>' : '') +
+        (isAll ? '<div class="chip mt8">' + (r.passed ? '整册大挑战通过！' : '答对 16 题以上就通过') + ' · 最高分 ' + ((S.allBest || {})[S.bank] || 0) + '/' + r.total + '</div>' : '') +
       '</div>' +
       (isQuiz && r.passed ? '<div class="card mt12" style="background:#e8f4ff">' +
         '<div class="dadrow">' +
@@ -767,10 +935,10 @@
         '</div></div>' : '') +
       '<div class="mt16">' +
         (isQuiz && r.passed ? '<button class="btn pink" data-act="openReward">🎁 去抓蛋仔领 5 元</button><div class="mt12"></div>' : '') +
-        (isQuiz && r.passed ? '' : '') +
         '<button class="btn" data-act="retryQuiz">🔁 再来一次</button>' +
         '<div class="mt12"></div>' +
-        '<button class="btn ghost" data-act="backUnit">返回 Unit ' + u.no + '</button>' +
+        (isAll ? '<button class="btn ghost" data-act="go" data-arg="home">回首页</button>'
+               : '<button class="btn ghost" data-act="backUnit">返回 Unit ' + u.no + '</button>') +
       '</div>';
   }
 
@@ -934,6 +1102,48 @@
     V.name = 'parent';
     render();
   }
+  function last7() {
+    var out = [];
+    for (var i = 6; i >= 0; i--) { var d = new Date(); d.setDate(d.getDate() - i); out.push({ k: dayKey(d), d: d }); }
+    return out;
+  }
+  function reportHtml() {
+    var days = last7(), words = 0, quizzes = 0, totalQ = 0, correct = 0, active = 0, maxW = 0;
+    days.forEach(function (x) {
+      var r = S.days[x.k]; x.r = r || null;
+      if (!r) return;
+      words += r.w || 0; quizzes += r.q || 0; totalQ += r.t || 0; correct += r.c || 0;
+      if ((r.w || 0) + (r.q || 0) > 0) active++;
+      if ((r.w || 0) > maxW) maxW = r.w || 0;
+    });
+    var acc = totalQ ? Math.round(correct / totalQ * 100) : 0;
+    var bars = days.map(function (x) {
+      var h = maxW ? Math.round(((x.r ? (x.r.w || 0) : 0) / maxW) * 100) : 0;
+      return '<div class="bcol"><div class="bbar"><i style="height:' + h + '%"></i></div><div class="blbl">' + (x.d.getMonth() + 1) + '/' + x.d.getDate() + '</div></div>';
+    }).join('');
+    var wl = wrongList().slice(0, 8);
+    return '<div class="rgrid">' +
+        '<div class="rbox"><div class="rv">' + active + '<span class="ru">天</span></div><div class="rl">本周学习</div></div>' +
+        '<div class="rbox"><div class="rv">' + words + '<span class="ru">词</span></div><div class="rl">学过的词</div></div>' +
+        '<div class="rbox"><div class="rv">' + acc + '<span class="ru">%</span></div><div class="rl">答题正确率</div></div>' +
+        '<div class="rbox"><div class="rv">' + streak() + '<span class="ru">天</span></div><div class="rl">连续打卡</div></div>' +
+      '</div>' +
+      '<div class="bchart mt12">' + bars + '</div>' +
+      (wl.length
+        ? '<div class="mt12"><div class="small b">还要加强的词</div><div class="mt8">' +
+          wl.map(function (it) { return '<span class="chip" style="margin:0 6px 6px 0">' + esc(it.w.en) + ' ×' + it.c + '</span>'; }).join('') + '</div></div>'
+        : '<div class="small muted mt12">没有错词，很棒！</div>');
+  }
+  function masteryHtml() {
+    return bank().units.map(function (u) {
+      var p = prog(u), n = u.words.length;
+      var pct = Math.round((p.learned / n) * 100);
+      var s = p.pass ? ('⭐'.repeat(p.stars) + '☆'.repeat(3 - p.stars)) : '未过关';
+      return '<div class="mt12"><div class="between small"><span class="b">Unit ' + u.no + (u.title ? ' ' + esc(u.title) : '') + '</span>' +
+        '<span class="muted">' + p.learned + '/' + n + ' 词 · ' + s + '</span></div>' +
+        '<div class="bar mt8"><i style="width:' + pct + '%"></i></div></div>';
+    }).join('');
+  }
   function viewParent() {
     if (!parentOk) {
       var dots = '';
@@ -964,6 +1174,15 @@
           '<button class="btn mint mt12" data-act="confirmPay">✅ 已经给她 5 元</button>' +
           '<button class="btn ghost mt12" data-act="rejectPay">先不给</button>' +
           '</div>' : '<div class="small muted mt8">现在没有待确认的请求。</div>') +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="b">📊 本周学习报告</div>' +
+        '<div class="small muted mt8">最近 7 天 · 包含所有练习和过关</div>' +
+        '<div class="mt12">' + reportHtml() + '</div>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="b">📚 单元掌握度</div>' +
+        masteryHtml() +
       '</div>' +
       '<div class="card mt12">' +
         '<div class="b">👨‍👩‍👧 家长设置</div>' +
@@ -1032,6 +1251,7 @@
             return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(it.w.en) + '">' +
               '<span style="font-size:20px">' + it.w.emoji + '</span>' +
               '<span class="grow"><b>' + esc(it.w.en) + '</b> <span class="small muted">' + esc(it.w.zh) + '</span></span>' +
+              '<span style="font-size:18px;margin-right:8px" data-act="recWord" data-arg="' + esc(it.w.id) + '">🎤</span>' +
               '<span class="small b" style="color:#ff5d5d">×' + it.c + '</span></div>';
           }).join('') + '</div>' +
           '<div class="mt16"><button class="btn pink" data-act="startWrong">开始复习（' + Math.min(8, list.length) + ' 题）</button></div>'
@@ -1131,6 +1351,14 @@
       save(); render(); toast('小目标：' + n);
     },
     startQuiz: function () { startQuiz('quiz'); },
+    startAll: function () { startAllQuiz(); },
+    recWord: function (a) { recOpen(a); },
+    recClose: function () { recClose(); },
+    recToggle: function () { recToggle(); },
+    recSay: function () { if (REC.w) speak(REC.w.en); },
+    recPlay: function () { recPlayMine(); },
+    recCompare: function () { recCompare(); },
+    recRate: function (a) { recRate(a); },
     answer: function (a) { answer(parseInt(a, 10)); },
     build: function (a) {
       var q = G.qs[G.i]; var i = parseInt(a, 10);
@@ -1145,7 +1373,9 @@
     checkSpell: function () { checkSpell(); },
     quizExit: function () { V = { name: 'unit', u: V.u, tab: V.tab === 'learn' ? 'learn' : (G && G.mode === 'quiz' ? 'test' : 'play') }; render(); },
     retryQuiz: function () {
+      if (G.mode === 'all') { startAllQuiz(); return; }
       if (!G.mode || G.mode === 'learn') { V = { name: 'unit', u: V.u, tab: 'learn' }; render(); return; }
+      if (G.mode === 'wrong') { V = { name: 'wrong' }; render(); return; }
       startQuiz(G.mode);
     },
     backUnit: function () { V = { name: 'unit', u: V.u, tab: G.mode === 'quiz' ? 'test' : (G.mode === 'learn' ? 'learn' : 'play') }; render(); },
