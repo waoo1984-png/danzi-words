@@ -154,6 +154,23 @@
     return '<img class="egg ' + (extra || '') + '" src="' + src + '" alt="蛋仔" draggable="false">';
   }
 
+  // ------------------------------------------------------------------ 哥哥的话
+  var BRO = {
+    home: ['珈妮加油，哥相信你！', '背单词不难，一天一点就成了。', '错几个没关系，再看一遍就会了。', '你认真起来的样子超厉害！', '背完这一单元，哥请你喝奶茶 🧋', '哥当年也是这么背过来的 😄'],
+    pass: ['满分！珈妮真厉害，哥都看呆了。', '通关啦！这单元我都没你背得熟。', '漂亮！下一单元继续冲。', '厉害呀，这速度哥都追不上。'],
+    fail: ['别灰心，错的词哥陪你再看一遍。', '就差一点点，再来一次肯定行。', '没事，谁都有记不住的时候，加油！', '这次当热身，下一次稳过。']
+  };
+  function broCard(kind, fixed) {
+    var arr = BRO[kind] || BRO.home;
+    var line = fixed || arr[Math.floor(Date.now() / 86400000) % arr.length];
+    return '<div class="card mt12" style="background:#eef7ff;padding:12px 14px">' +
+      '<div class="row" style="gap:10px">' +
+        '<img class="avatar sm" src="img/gege.jpg" alt="哥哥">' +
+        '<div class="grow"><div class="small b">哥哥 嘉恒</div>' +
+        '<div class="small muted">' + esc(line) + '</div></div>' +
+      '</div></div>';
+  }
+
   // ------------------------------------------------------------------ 视图状态
   var V = { name: 'home', u: null, tab: 'learn' };
   var G = null;     // 学习 / 答题 / 奖励 的临时状态
@@ -217,6 +234,7 @@
           '</div>' +
         '</div>' +
       '</div>' +
+      broCard('home') +
       '<div class="units">' + b.units.map(unitCard).join('') + '</div>' +
       '<div class="center small muted mt16">学 → 练 → 过关 → 领 5 元零花钱 🎁</div>';
   }
@@ -589,6 +607,8 @@
           '</div>' +
         '</div>' +
       '</div>' : '') +
+      (isQuiz && r.passed ? broCard('pass', '通关啦！这单元我都没你背得熟，厉害 👍') : '') +
+      (isQuiz && !r.passed ? broCard('fail', '别灰心，错的词哥陪你再看一遍，再来一次！') : '') +
       (G.wrong && G.wrong.length ? '<div class="card mt12"><div class="b">📌 这些词再记一下</div><div class="mt8">' +
         G.wrong.map(function (w) { return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w) + '"><span class="grow"><b>' + esc(w) + '</b></span><span>🔊</span></div>'; }).join('') +
         '</div></div>' : '') +
