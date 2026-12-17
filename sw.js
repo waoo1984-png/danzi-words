@@ -1,6 +1,6 @@
 /* 蛋仔单词 · 离线缓存 */
-var CACHE = 'eggword-v2';
-var FILES = ['./', './index.html', './style.css', './app.js', './data.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './img/danxiaohei.png', './img/danxiaohuang.png', './img/cry.png'];
+var CACHE = 'eggword-v3';
+var FILES = ['./', './index.html', './style.css', './app.js', './data.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './img/danxiaohei.png', './img/danxiaohuang.png', './img/cry.png', './img/jiani.jpg', './img/dad.jpg'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
