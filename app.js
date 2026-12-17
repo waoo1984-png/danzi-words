@@ -50,6 +50,9 @@
     for (var i = 0; i < b.units.length; i++) if (b.units[i].id === id) return b.units[i];
     return null;
   }
+  function unitName(u) {
+    return 'Unit ' + u.no + (u.title ? ' ' + esc(u.title) : (u.theme ? ' · ' + esc(u.theme) : ''));
+  }
   function prog(u) {
     var k = S.bank + ':' + u.id;
     if (!S.prog[k]) S.prog[k] = { learned: 0, pass: false, stars: 0, best: 0, rewarded: false };
@@ -221,7 +224,7 @@
         '<img class="avatar" src="img/jiani.jpg" alt="">' +
         '<div class="grow">' +
           '<h1>蛋仔单词</h1>' +
-          '<div class="small muted">' + esc(b.tag) + ' · 六年级下册</div>' +
+          '<div class="small muted">' + esc(b.tag) + ' · ' + esc(b.name.replace('人教版初中英语 · ', '').replace('人教PEP 六年级下册', '六年级下册')) + '</div>' +
         '</div>' +
         '<div class="chip y" data-act="go" data-arg="piggy">💰 ¥' + S.balance + '</div>' +
       '</div>' +
@@ -248,8 +251,8 @@
       (p.rewarded ? '<div class="badge">已领奖励</div>' : '') +
       '<div class="no">' + u.no + '</div>' +
       '<div class="grow">' +
-        '<div class="tt">' + (u.title ? ('Unit ' + u.no + ' ' + esc(u.title)) : ('Unit ' + u.no + ' · ' + esc(u.theme))) + '</div>' +
-        '<div class="tm">' + (u.title ? (esc(u.theme) + ' · ') : '') + n + ' 词</div>' +
+        '<div class="tt">' + unitName(u) + '</div>' +
+        '<div class="tm">' + (u.title && u.theme ? (esc(u.theme) + ' · ') : '') + n + ' 词</div>' +
         '<div class="prog"><div class="bar"><i style="width:' + pct + '%"></i></div>' +
           '<span class="small b">' + p.learned + '/' + n + '</span>' +
           '<span class="stars">' + stars + '</span></div>' +
@@ -268,8 +271,8 @@
     return '' +
       '<div class="row" style="margin-bottom:12px">' +
         '<div class="back" data-act="go" data-arg="home">←</div>' +
-        '<div class="grow"><div class="b" style="font-size:18px">' + (u.title ? ('Unit ' + u.no + ' ' + esc(u.title)) : ('Unit ' + u.no + ' · ' + esc(u.theme))) + '</div>' +
-        '<div class="small muted">' + (u.title ? esc(u.theme) : (u.words.length + ' 个单词')) + '</div></div>' +
+        '<div class="grow"><div class="b" style="font-size:18px">' + unitName(u) + '</div>' +
+        '<div class="small muted">' + ((u.title && u.theme) ? esc(u.theme) : (u.words.length + ' 个单词')) + '</div></div>' +
       '</div>' +
       '<div class="seg">' +
         segBtn('learn', '📖 学单词', 'learn') + segBtn('play', '🎮 练一练', 'play') + segBtn('test', '🏆 过关', 'test') +
@@ -864,13 +867,18 @@
       '<div class="hero"><div class="grow"><h1>设置</h1><div class="small muted">选对教材版本最重要</div></div></div>' +
       '<div class="card">' +
         '<div class="b">📚 教材版本</div>' +
-        '<div class="small muted">看看你课本 Unit 1 的标题是哪一个</div>' +
-        '<div class="mt12">' + BANKS.map(function (b) {
-          return '<div class="unit" style="margin-bottom:10px;' + (b.id === S.bank ? 'background:#fff6cc' : '') + '" data-act="setBank" data-arg="' + b.id + '">' +
-            '<div class="no" style="background:#fff">' + (b.id === S.bank ? '✓' : '') + '</div>' +
-            '<div class="grow"><div class="tt">' + esc(b.tag) + '</div><div class="tm">' + esc(b.desc) + ' · ' + b.total + ' 词</div></div>' +
-            '</div>';
-        }).join('') + '</div>' +
+        '<div class="small muted">小学、初中都可以选，点一下就切换</div>' +
+        '<div class="mt12">' + (function () {
+          var pri = BANKS.filter(function (b) { return b.id.indexOf('jh-') !== 0; });
+          var jun = BANKS.filter(function (b) { return b.id.indexOf('jh-') === 0; });
+          var one = function (b) {
+            return '<div class="unit" style="margin-bottom:10px;' + (b.id === S.bank ? 'background:#fff6cc' : '') + '" data-act="setBank" data-arg="' + b.id + '">' +
+              '<div class="no" style="background:#fff">' + (b.id === S.bank ? '✓' : '') + '</div>' +
+              '<div class="grow"><div class="tt">' + esc(b.tag) + '</div><div class="tm">' + esc(b.desc) + ' · ' + b.total + ' 词</div></div></div>';
+          };
+          return '<div class="small b muted" style="margin:2px 0 6px">小学（人教PEP 六年级下册）</div>' + pri.map(one).join('') +
+                 '<div class="small b muted" style="margin:12px 0 6px">初中（人教版 七上～九全）</div>' + jun.map(one).join('');
+        })() + '</div>' +
       '</div>' +
       '<div class="card mt12">' +
         '<div class="between"><div><div class="b">👧 小朋友的名字</div><div class="small muted">会显示在首页和成绩页</div></div>' +
@@ -892,7 +900,7 @@
         '<div class="mt12"></div>' +
         '<button class="btn ghost" data-act="go" data-arg="piggy">💰 我的存钱罐</button>' +
       '</div>' +
-      '<div class="center tiny muted mt16">蛋仔单词 · 人教版PEP 六年级下册 · 本地运行，不上传任何数据</div>';
+      '<div class="center tiny muted mt16">蛋仔单词 · 小学六年级下册 + 初中三年 · 本地运行，不上传任何数据</div>';
   }
 
   // ------------------------------------------------------------------ 动作表
