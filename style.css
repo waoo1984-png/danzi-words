@@ -182,3 +182,12 @@ body{
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:.9}}
 .pop{animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
 @keyframes pop{0%{transform:scale(.85)}100%{transform:scale(1)}}
+
+/* ---------- 头像 / 爸爸点赞 ---------- */
+.avatar{width:46px;height:46px;flex:none;border-radius:50%;object-fit:cover;background:#fff;border:3px solid var(--ink);box-shadow:0 3px 0 var(--ink)}
+.avatar.sm{width:34px;height:34px;border-width:2.5px;box-shadow:0 2px 0 var(--ink)}
+.dadrow{display:flex;align-items:center;gap:14px}
+.dadwrap{position:relative;flex:none;width:86px;height:86px}
+.dadavatar{width:86px;height:86px;border-radius:50%;object-fit:cover;border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink);display:block}
+.thumb{position:absolute;right:-6px;bottom:-4px;width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid var(--ink);
+  display:grid;place-items:center;font-size:18px;line-height:1;box-shadow:0 3px 0 var(--ink)}
