@@ -24,7 +24,7 @@
 
   // ------------------------------------------------------------------ 存档
   function defaults() {
-    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true };
+    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null };
   }
   var S;
   function load() {
@@ -57,6 +57,82 @@
     var k = S.bank + ':' + u.id;
     if (!S.prog[k]) S.prog[k] = { learned: 0, pass: false, stars: 0, best: 0, rewarded: false };
     return S.prog[k];
+  }
+
+  // ------------------------------------------------------------------ 打卡 · 错词 · 成就
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function dayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function logDay(words, quizzes) {
+    var k = dayKey();
+    if (!S.days[k]) S.days[k] = { w: 0, q: 0 };
+    S.days[k].w = (S.days[k].w || 0) + (words || 0);
+    S.days[k].q = (S.days[k].q || 0) + (quizzes || 0);
+    save();
+  }
+  function todayWords() { var t = S.days[dayKey()]; return t ? (t.w || 0) : 0; }
+  function streak() {
+    var n = 0, d = new Date();
+    if (!S.days[dayKey(d)]) d.setDate(d.getDate() - 1);
+    while (S.days[dayKey(d)] && n < 400) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function addWrong(uid, w) {
+    if (!uid || !w) return;
+    var k = S.bank + ':' + uid + ':' + w.id;
+    if (!S.wrong[k]) S.wrong[k] = { c: 0, u: uid, w: w.id };
+    S.wrong[k].c++;
+    save();
+  }
+  function hitWrong(uid, w) {
+    if (!uid || !w) return;
+    var k = S.bank + ':' + uid + ':' + w.id;
+    if (S.wrong[k]) { S.wrong[k].c--; if (S.wrong[k].c <= 0) delete S.wrong[k]; save(); }
+  }
+  function wrongList() {
+    var out = [];
+    Object.keys(S.wrong).forEach(function (k) {
+      var seg = k.split(':');
+      if (seg[0] !== S.bank) return;
+      var rec = S.wrong[k];
+      var u = unitOf(rec.u); if (!u) return;
+      var w = null;
+      u.words.forEach(function (x) { if (x.id === rec.w) w = x; });
+      if (w) out.push({ w: w, u: u, c: rec.c });
+    });
+    out.sort(function (x, y) { return y.c - x.c; });
+    return out;
+  }
+  function wrongCount() { return wrongList().length; }
+
+  var BADGES = [
+    { id: 'first_pass', icon: '🏁', name: '第一次通关', desc: '通过任意一个单元' },
+    { id: 'perfect', icon: '💯', name: '十全十美', desc: '单元过关 10 题全对' },
+    { id: 'streak3', icon: '🔥', name: '连续打卡 3 天', desc: '连续 3 天来学单词' },
+    { id: 'all_learn', icon: '📚', name: '全书学完', desc: '整册单词都学一遍' },
+    { id: 'stars9', icon: '⭐', name: '九星达人', desc: '累计拿到 9 颗星' },
+    { id: 'rich10', icon: '💰', name: '小富翁', desc: '存钱罐攒到 10 元' }
+  ];
+  function checkBadges() {
+    var got = [];
+    function unlock(id) { if (!S.badges[id]) { S.badges[id] = Date.now(); got.push(id); } }
+    var b = bank(), passed = 0, stars = 0, allLearned = true;
+    b.units.forEach(function (u) {
+      var p = prog(u);
+      if (p.pass) passed++;
+      stars += p.stars || 0;
+      if (p.learned < u.words.length) allLearned = false;
+    });
+    if (passed > 0) unlock('first_pass');
+    if (S.flags && S.flags.perfect) unlock('perfect');
+    if (streak() >= 3) unlock('streak3');
+    if (allLearned) unlock('all_learn');
+    if (stars >= 9) unlock('stars9');
+    if ((S.balance || 0) >= 10) unlock('rich10');
+    if (got.length) save();
+    return got;
+  }
+  function badgeNames(ids) {
+    return ids.map(function (id) { for (var i = 0; i < BADGES.length; i++) if (BADGES[i].id === id) return BADGES[i].icon + ' ' + BADGES[i].name; return ''; }).filter(Boolean);
   }
 
   // ------------------------------------------------------------------ 朗读
@@ -200,6 +276,8 @@
       case 'quiz': html = viewQuiz(); showTab = false; break;
       case 'result': html = viewResult(); showTab = false; break;
       case 'reward': html = viewReward(); showTab = false; break;
+      case 'wrong': html = viewWrong(); showTab = false; break;
+      case 'badges': html = viewBadges(); showTab = false; break;
       case 'parent': html = viewParent(); showTab = false; break;
       default: html = viewHome();
     }
@@ -234,10 +312,15 @@
           '<div class="grow">' +
             '<div class="b" style="font-size:17px">Hi，' + esc(S.name || '珈妮') + '！今天我陪你背单词！</div>' +
             '<div class="small muted mt8">已通关 <b>' + doneCount + '/' + b.units.length + '</b> 个单元 · 星星 <b>' + totalStars + '</b> ⭐</div>' +
+            '<div class="small muted mt8">🔥 连续打卡 <b>' + streak() + '</b> 天 · 今日 <b>' + todayWords() + '</b> 词</div>' +
           '</div>' +
         '</div>' +
       '</div>' +
       broCard('home') +
+      '<div class="duo mt12">' +
+        '<div class="mini" data-act="openWrong"><span class="ic">🔁</span><div><div class="tt">错词本</div><div class="ss">' + wrongCount() + ' 个词待复习</div></div></div>' +
+        '<div class="mini" data-act="openBadges"><span class="ic">🏅</span><div><div class="tt">成就</div><div class="ss">' + Object.keys(S.badges).length + '/' + BADGES.length + ' 已解锁</div></div></div>' +
+      '</div>' +
       '<div class="units">' + b.units.map(unitCard).join('') + '</div>' +
       '<div class="center small muted mt16">学 → 练 → 过关 → 领 5 元零花钱 🎁</div>';
   }
@@ -421,14 +504,28 @@
   function makeQs(u, n, kinds) {
     var pool = shuffle(u.words);
     var qs = [];
-    for (var i = 0; i < pool.length && qs.length < n; i++) {
-      qs.push(buildQ(pool[i], pick(kinds), u));
-    }
-    // 词太少时循环补齐
-    while (qs.length < n && pool.length) qs.push(buildQ(pick(pool), pick(kinds), u));
+    function one(w) { var q = buildQ(w, pick(kinds), u); q.uid = u.id; return q; }
+    for (var i = 0; i < pool.length && qs.length < n; i++) qs.push(one(pool[i]));
+    while (qs.length < n && pool.length) qs.push(one(pick(pool)));
     return qs.slice(0, n);
   }
 
+  function startWrongQuiz() {
+    var list = wrongList();
+    if (!list.length) { toast('错词本是空的，去练一练就有了'); return; }
+    var kinds = ['zh2en', 'en2zh', 'listen', 'spell'];
+    var pool = shuffle(list), qs = [];
+    for (var i = 0; i < 8; i++) {
+      var it = pool[i % pool.length];
+      var q = buildQ(it.w, pick(kinds), it.u);
+      q.uid = it.u.id;
+      qs.push(q);
+    }
+    G = { unit: bank().units[0], mode: 'wrong', qs: qs, i: 0, correct: 0, wrong: [], state: 'ask', picked: null, fb: null };
+    V.name = 'quiz';
+    render();
+    if (qs[0].kind === 'listen') setTimeout(function () { speak(qs[0].w.en); }, 250);
+  }
   function startQuiz(mode) {
     var u = unitOf(V.u);
     var n = mode === 'quiz' ? 10 : 8;
@@ -526,9 +623,11 @@
     G.state = 'feedback';
     if (chosen === q.ans) {
       G.correct++; G.fb = 'ok'; sfx('ok'); buzz();
+      hitWrong(q.uid, q.w);
       speak(q.w.en);
     } else {
       G.fb = 'no'; sfx('no'); G.wrong.push(q.w.en);
+      addWrong(q.uid, q.w);
     }
     render();
     setTimeout(nextQuestion, 1100);
@@ -541,9 +640,9 @@
     var want = q.ansTokens.join(q.mode === 'letters' ? '' : ' ');
     G.state = 'feedback';
     if (got === want) {
-      G.correct++; G.fb = 'ok'; sfx('ok'); buzz(); speak(q.w.en);
+      G.correct++; G.fb = 'ok'; sfx('ok'); buzz(); hitWrong(q.uid, q.w); speak(q.w.en);
     } else {
-      G.fb = 'no'; sfx('no'); G.wrong.push(q.w.en); speak(q.w.en);
+      G.fb = 'no'; sfx('no'); G.wrong.push(q.w.en); addWrong(q.uid, q.w); speak(q.w.en);
     }
     render();
     setTimeout(nextQuestion, 1200);
@@ -567,18 +666,24 @@
       if (passed) { p.pass = true; if (stars > p.stars) p.stars = stars; }
       save();
     }
+    if (G.mode === 'quiz' && n === total) S.flags.perfect = 1;
+    logDay(0, 1);
+    var nb = checkBadges();
     G.res = { total: total, n: n, passed: passed, stars: stars, mode: G.mode };
+    G.newBadges = nb;
     V.name = 'result';
     render();
     if (passed) { sfx('win'); confetti(60); }
     else if (G.mode === 'quiz') sfx('no');
+    if (nb.length) toast('🏅 解锁成就：' + badgeNames(nb).join('、'));
   }
 
   function viewResult() {
     var r = G.res, u = G.unit;
     var isQuiz = r.mode === 'quiz';
+    var isWrong = r.mode === 'wrong';
     var who = esc(S.name || '珈妮');
-    var title = isQuiz ? (r.passed ? who + '，通关成功！' : '再练一练吧') : who + '，练习完成！';
+    var title = isQuiz ? (r.passed ? who + '，通关成功！' : '再练一练吧') : (isWrong ? who + '，错词复习完成！' : who + '，练习完成！');
     var mood = r.passed || !isQuiz ? (r.n === r.total ? 'wow' : 'happy') : 'sad';
     var starsHtml = isQuiz ? '<div class="bigstars">' + '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + '</div>' : '';
     if (r.mode === 'learn') {
@@ -612,6 +717,8 @@
       '</div>' : '') +
       (isQuiz && r.passed ? broCard('pass', '通关啦！这单元我都没你背得熟，厉害 👍') : '') +
       (isQuiz && !r.passed ? broCard('fail', '别灰心，错的词哥陪你再看一遍，再来一次！') : '') +
+      (G.newBadges && G.newBadges.length ? '<div class="card mt12" style="background:#fff6cc"><div class="b">🏅 解锁成就</div><div class="mt8">' +
+        badgeNames(G.newBadges).map(function (t) { return '<span class="chip" style="margin:0 6px 6px 0">' + esc(t) + '</span>'; }).join('') + '</div></div>' : '') +
       (G.wrong && G.wrong.length ? '<div class="card mt12"><div class="b">📌 这些词再记一下</div><div class="mt8">' +
         G.wrong.map(function (w) { return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w) + '"><span class="grow"><b>' + esc(w) + '</b></span><span>🔊</span></div>'; }).join('') +
         '</div></div>' : '') +
@@ -752,6 +859,12 @@
         '<div class="row" style="gap:8px"><img class="avatar sm" src="img/jiani.jpg" alt=""><span class="small b muted">' + esc(S.name || '珈妮') + ' 现在存了</span></div>' +
         '<div class="balance">¥' + S.balance.toFixed(0) + '<span style="font-size:16px;font-weight:700;color:#7b7b8c"> 元</span></div>' +
         '<div class="small muted mt8">每通关一个单元 → 抓蛋仔 → 向爸爸要 5 元</div>' +
+        (S.goal
+          ? '<div class="mt12"><div class="between small b"><span>🎯 ' + esc(S.goal.name) + '</span><span>' + Math.min(100, Math.round(S.balance / S.goal.amount * 100)) + '%</span></div>' +
+            '<div class="bar mt8"><i style="width:' + Math.min(100, Math.round(S.balance / S.goal.amount * 100)) + '%"></i></div>' +
+            '<div class="small muted mt8">存到 ¥' + S.goal.amount + ' 就能买，还差 ¥' + Math.max(0, S.goal.amount - S.balance) + '</div>' +
+            '<button class="btn ghost sm mt12" data-act="setGoal">✏️ 修改小目标</button></div>'
+          : '<button class="btn ghost sm mt12" data-act="setGoal">🎯 定一个小目标</button>') +
       '</div>' +
       (p ? '<div class="card mt12" style="background:#fff">' +
         '<div class="b">⏳ 等爸爸确认</div>' +
@@ -839,7 +952,8 @@
     S.pending = null;
     save();
     sfx('ok');
-    toast('已确认，5 元已到账 🎉');
+    var nb = checkBadges();
+    toast('已确认，5 元已到账 🎉' + (nb.length ? ' 解锁：' + badgeNames(nb).join('、') : ''));
     render();
   }
   function rejectPay() {
@@ -858,6 +972,38 @@
     parentOk = false; V = { name: 'home', u: null, tab: 'learn' };
     render();
     toast('已清空');
+  }
+
+  // ------------------------------------------------------------------ 错词本 / 成就
+  function viewWrong() {
+    var list = wrongList();
+    return '' +
+      '<div class="qmeta">' +
+        '<div class="back" data-act="go" data-arg="home">←</div>' +
+        '<div class="grow b" style="font-size:18px">🔁 错词本</div>' +
+        '<div class="chip y">' + list.length + ' 词</div>' +
+      '</div>' +
+      (list.length
+        ? '<div class="card" style="padding:12px 14px"><div class="small muted">答题答错的词会进这里；复习时答对一次，次数就 -1，减到 0 就「毕业」啦。</div></div>' +
+          '<div class="card mt12">' + list.map(function (it) {
+            return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(it.w.en) + '">' +
+              '<span style="font-size:20px">' + it.w.emoji + '</span>' +
+              '<span class="grow"><b>' + esc(it.w.en) + '</b> <span class="small muted">' + esc(it.w.zh) + '</span></span>' +
+              '<span class="small b" style="color:#ff5d5d">×' + it.c + '</span></div>';
+          }).join('') + '</div>' +
+          '<div class="mt16"><button class="btn pink" data-act="startWrong">开始复习（' + Math.min(8, list.length) + ' 题）</button></div>'
+        : '<div class="card center" style="padding:26px 18px"><div style="font-size:40px">🎉</div><div class="b mt8">错词本是空的！</div><div class="small muted mt8">答错的词会自动出现在这里</div></div>');
+  }
+
+  function viewBadges() {
+    var got = Object.keys(S.badges).length;
+    return '' +
+      '<div class="qmeta"><div class="back" data-act="go" data-arg="home">←</div><div class="grow b" style="font-size:18px">🏅 我的成就</div><div class="chip y">' + got + '/' + BADGES.length + '</div></div>' +
+      '<div class="card" style="padding:12px 14px"><div class="small muted">🔥 连续打卡 <b>' + streak() + '</b> 天 · 已解锁 <b>' + got + '</b> / ' + BADGES.length + '</div></div>' +
+      '<div class="bgrid mt12">' + BADGES.map(function (b) {
+        var on = !!S.badges[b.id];
+        return '<div class="badgeitem' + (on ? ' on' : '') + '"><div class="e">' + b.icon + '</div><div class="t">' + b.name + '</div><div class="d">' + b.desc + '</div></div>';
+      }).join('') + '</div>';
   }
 
   // ------------------------------------------------------------------ 设置
@@ -919,12 +1065,28 @@
     finishLearn: function () {
       var u = unitOf(V.u); var p = prog(u); p.learned = u.words.length; save();
       sfx('win');
-      G = { unit: u };
+      logDay(u.words.length, 0);
+      var nb = checkBadges();
+      G = { unit: u, newBadges: nb };
       V.name = 'result';
       G.res = { total: u.words.length, n: u.words.length, passed: false, stars: 0, mode: 'learn' };
       render();
+      if (nb.length) toast('🏅 解锁成就：' + badgeNames(nb).join('、'));
     },
     startPlay: function (a) { startQuiz(a); },
+    openWrong: function () { V = { name: 'wrong' }; render(); window.scrollTo(0, 0); },
+    openBadges: function () { V = { name: 'badges' }; render(); window.scrollTo(0, 0); },
+    startWrong: function () { startWrongQuiz(); },
+    setGoal: function () {
+      var n = window.prompt('想攒钱买什么？（留空 = 取消目标）', S.goal ? S.goal.name : '');
+      if (n === null) return;
+      n = n.trim().slice(0, 12);
+      if (!n) { S.goal = null; save(); render(); return; }
+      var a = parseInt(window.prompt('要多少钱？', String(S.goal ? S.goal.amount : 100)), 10);
+      if (!a || a < 5) a = 100;
+      S.goal = { name: n, amount: a };
+      save(); render(); toast('小目标：' + n);
+    },
     startQuiz: function () { startQuiz('quiz'); },
     answer: function (a) { answer(parseInt(a, 10)); },
     build: function (a) {
