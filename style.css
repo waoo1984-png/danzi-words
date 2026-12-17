@@ -191,3 +191,18 @@ body{
 .dadavatar{width:86px;height:86px;border-radius:50%;object-fit:cover;border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink);display:block}
 .thumb{position:absolute;right:-6px;bottom:-4px;width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid var(--ink);
   display:grid;place-items:center;font-size:18px;line-height:1;box-shadow:0 3px 0 var(--ink)}
+
+/* ---------- 错词本 / 成就 / 快捷入口 ---------- */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mini{display:flex;align-items:center;gap:8px;background:#fff;border:3px solid var(--ink);border-radius:20px;box-shadow:var(--sh);padding:12px;cursor:pointer}
+.mini:active{transform:translate(3px,3px);box-shadow:0 1px 0 var(--ink)}
+.mini .ic{font-size:22px;line-height:1}
+.mini .tt{font-weight:900;font-size:14px}
+.mini .ss{font-size:11px;color:var(--muted)}
+.bgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.badgeitem{background:#fff;border:3px solid var(--ink);border-radius:18px;box-shadow:0 3px 0 var(--ink);padding:12px 8px;text-align:center}
+.badgeitem .e{font-size:30px;line-height:1;filter:grayscale(1);opacity:.35}
+.badgeitem.on .e{filter:none;opacity:1}
+.badgeitem .t{font-size:12px;font-weight:900;margin-top:6px}
+.badgeitem .d{font-size:10px;color:var(--muted);margin-top:2px;line-height:1.3}
+.badgeitem.on{background:#fff6cc}
