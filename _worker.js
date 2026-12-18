@@ -60,7 +60,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.indexOf('/api/') === 0) {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-      const name = url.pathname.indexOf('/api/growth/') === 0 ? 'growth2' : 'global';
+      const name = url.pathname.indexOf('/api/growth/') === 0 ? 'growth3' : 'global';
       const id = env.COUNTER.idFromName(name);
       return env.COUNTER.get(id).fetch(request);
     }
