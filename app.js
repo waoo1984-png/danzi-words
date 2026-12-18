@@ -1463,8 +1463,9 @@
         '<div class="b">📚 教材版本</div>' +
         '<div class="small muted">小学、初中都可以选，点一下就切换</div>' +
         '<div class="mt12">' + (function () {
-          var pri = BANKS.filter(function (b) { return b.id.indexOf('pep') === 0; });
-          var yl = BANKS.filter(function (b) { return b.id === 'yl6b'; });
+          var byUp = function (x, y) { return (x.name.indexOf('上册') >= 0 ? 0 : 1) - (y.name.indexOf('上册') >= 0 ? 0 : 1) || (x.tag.indexOf('2012') >= 0 ? 0 : 1) - (y.tag.indexOf('2012') >= 0 ? 0 : 1); };
+          var pri = BANKS.filter(function (b) { return b.id.indexOf('pep') === 0; }).sort(byUp);
+          var yl = BANKS.filter(function (b) { return b.id.indexOf('yl6') === 0; }).sort(byUp);
           var ylj = BANKS.filter(function (b) { return b.id.indexOf('ylj') === 0; });
           var jun = BANKS.filter(function (b) { return b.id.indexOf('jh-') === 0; });
           var one = function (b) {
@@ -1472,8 +1473,8 @@
               '<div class="no" style="background:#fff">' + (b.id === S.bank ? '✓' : '') + '</div>' +
               '<div class="grow"><div class="tt">' + esc(b.tag) + '</div><div class="tm">' + esc(b.desc) + ' · ' + b.total + ' 词</div></div></div>';
           };
-          return '<div class="small b muted" style="margin:2px 0 6px">小学 · 人教PEP 六年级下册</div>' + pri.map(one).join('') +
-                 (yl.length ? '<div class="small b muted" style="margin:12px 0 6px">小学 · 苏教译林 六年级下册</div>' + yl.map(one).join('') : '') +
+          return '<div class="small b muted" style="margin:2px 0 6px">小学 · 人教PEP 六年级（上 / 下）</div>' + pri.map(one).join('') +
+                 (yl.length ? '<div class="small b muted" style="margin:12px 0 6px">小学 · 苏教译林 六年级（上 / 下）</div>' + yl.map(one).join('') : '') +
                  '<div class="small b muted" style="margin:12px 0 6px">初中 · 人教版 七上～九全</div>' + jun.map(one).join('') +
                  (ylj.length ? '<div class="small b muted" style="margin:12px 0 6px">初中 · 译林版（苏教）七上～九下</div>' + ylj.map(one).join('') : '');
         })() + '</div>' +
