@@ -24,7 +24,7 @@
 
   // ------------------------------------------------------------------ 存档
   function defaults() {
-    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null, allBest: {}, reads: {}, family: {}, liked: 0 };
+    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, music: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null, allBest: {}, reads: {}, family: {}, liked: 0 };
   }
   var S;
   function load() {
@@ -340,31 +340,145 @@
     document.removeEventListener('pointerdown', unlock);
   }, { once: true });
 
-  // ------------------------------------------------------------------ 音效
+  // ------------------------------------------------------------------ 音效 + 游戏音乐（全部 WebAudio 合成，不占流量、离线可用）
   var ac = null;
-  function tone(freq, start, dur, type, gain) {
-    var o = ac.createOscillator(), g = ac.createGain();
-    o.type = type || 'sine'; o.frequency.value = freq;
-    var t0 = ac.currentTime + start;
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gain || 0.18, t0 + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g); g.connect(ac.destination);
-    o.start(t0); o.stop(t0 + dur + 0.03);
+  function getAC() {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') { try { ac.resume(); } catch (e) {} }
+    return ac;
   }
-  function sfx(kind) {
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  // 通用音符：freq 频率(Hz)，t 起始时刻，dur 时长，type 波形，gain 音量，dest 目标节点，slideTo 滑音终点
+  function note(freq, t, dur, type, gain, dest, slideTo) {
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain || 0.18, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || ac.destination);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  var NOISE = null;
+  function noiseSrc() {
+    if (!NOISE) {
+      var n = (ac.sampleRate * 0.5) | 0; NOISE = ac.createBuffer(1, n, ac.sampleRate);
+      var d = NOISE.getChannelData(0); for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    }
+    var s = ac.createBufferSource(); s.buffer = NOISE; return s;
+  }
+  // 噪声打击：中心频率 freq、时长 dur、音量 gain；hp=true 用高通（镲片）
+  function noise(t, dur, gain, freq, q, dest, hp) {
+    var s = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = hp ? 'highpass' : 'bandpass'; f.frequency.value = freq || 1800; if (q) f.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest || ac.destination);
+    s.start(t); s.stop(t + dur + 0.02);
+  }
+  function kick(t, g, dest) {
+    var o = ac.createOscillator(), gn = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+    gn.gain.setValueAtTime(g || 0.5, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(gn); gn.connect(dest || ac.destination); o.start(t); o.stop(t + 0.16);
+  }
+  function snare(t, g, dest) { noise(t, 0.09, g || 0.2, 1900, 0.8, dest); note(220, t, 0.05, 'triangle', 0.08, dest); }
+  function hat(t, g, open, dest) { noise(t, open ? 0.12 : 0.035, g || 0.05, 7500, 0.6, dest, true); }
+
+  function sfx(kind, arg) {
     if (!S.sfx) return;
     try {
-      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state === 'suspended') ac.resume();
-      if (kind === 'ok') { tone(880, 0, 0.12, 'triangle', 0.16); tone(1320, 0.08, 0.16, 'triangle', 0.14); }
-      else if (kind === 'no') { tone(220, 0, 0.18, 'sawtooth', 0.1); tone(160, 0.1, 0.22, 'sawtooth', 0.1); }
-      else if (kind === 'win') { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.1, 0.25, 'triangle', 0.16); }); }
-      else if (kind === 'tap') { tone(660, 0, 0.06, 'square', 0.06); }
-      else if (kind === 'hit') { tone(1046, 0, 0.08, 'triangle', 0.14); }
+      getAC();
+      var t = ac.currentTime;
+      if (kind === 'ok') { note(880, t, 0.12, 'triangle', 0.16); note(1320, t + 0.08, 0.16, 'triangle', 0.14); }
+      else if (kind === 'no') { note(220, t, 0.18, 'sawtooth', 0.1); note(160, t + 0.1, 0.22, 'sawtooth', 0.1); }
+      else if (kind === 'win') { [523, 659, 784, 1047].forEach(function (f, i) { note(f, t + i * 0.1, 0.25, 'triangle', 0.16); }); note(1568, t + 0.4, 0.45, 'sine', 0.1); }
+      else if (kind === 'tap') { note(660, t, 0.06, 'square', 0.06); }
+      else if (kind === 'tick') { note(1046, t, 0.05, 'square', 0.07); }
+      // 抓到蛋仔：五声音阶越抓越高 + 气泡“啵” + 星星叮
+      else if (kind === 'hit') {
+        var sc = [0, 2, 4, 7, 9, 12, 14, 16], k = Math.min(arg || 0, sc.length - 1), f = 523.25 * Math.pow(2, sc[k] / 12);
+        noise(t, 0.06, 0.26, 1600, 1.1);
+        note(f, t, 0.1, 'triangle', 0.2, null, f * 1.5);
+        note(f * 2, t + 0.05, 0.2, 'sine', 0.11);
+        note(f * 3, t + 0.11, 0.16, 'sine', 0.06);
+      }
+      // 点空了：轻轻的“噗”
+      else if (kind === 'miss') { note(196, t, 0.07, 'sine', 0.07, null, 130); }
+      // 蛋仔探头：小水泡
+      else if (kind === 'up') { note(740, t, 0.05, 'sine', 0.045, null, 990); }
     } catch (e) {}
   }
   function buzz() { try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
+
+  // ------------------------------------------------------------------ 抓蛋仔 BGM（蛋仔派对风：欢快蹦跳的合成小曲，130 BPM，8 小节循环）
+  var MUS = { on: false, timer: 0, step: 0, next: 0, master: null };
+  var BGM_STEP = 60 / 130 / 2;                               // 一个八分音符的时长
+  var MUS_ROOTS = [48, 48, 45, 41, 48, 43, 41, 48];          // 和弦根音 C C Am F C G F C
+  var MUS_MEL = [
+    76, 79, 84, 79, 76, 79, 81, 79,
+    76, 79, 84, 79, 76, 74, 72, 0,
+    69, 72, 76, 72, 69, 72, 74, 76,
+    77, 81, 84, 81, 77, 76, 74, 72,
+    76, 79, 84, 79, 76, 79, 81, 79,
+    74, 79, 83, 79, 74, 79, 81, 83,
+    77, 81, 84, 81, 79, 83, 86, 83,
+    84, 79, 76, 72, 76, 79, 84, 0
+  ];
+  function musStep(s, t) {
+    var bar = (s / 8) | 0, k = s % 8, root = MUS_ROOTS[bar], M = MUS.master;
+    if (k === 0 || k === 4) kick(t, 0.42, M);
+    if (k === 2 || k === 6) snare(t, 0.16, M);
+    hat(t, k % 2 ? 0.07 : 0.035, false, M);
+    // 贝斯：蹦蹦跳跳
+    if (k === 0) note(mtof(root), t, 0.2, 'triangle', 0.3, M);
+    if (k === 3) note(mtof(root + 7), t, 0.11, 'triangle', 0.2, M);
+    if (k === 4) note(mtof(root), t, 0.18, 'triangle', 0.26, M);
+    if (k === 6) note(mtof(root + 12), t, 0.12, 'triangle', 0.2, M);
+    // 弱拍和弦“嗒”
+    if (k === 1 || k === 5) { [0, 4, 7].forEach(function (iv) { note(mtof(root + 12 + iv), t, 0.08, 'square', 0.028, M); }); }
+    // 主旋律：三角波 + 高八度轻声
+    var mn = MUS_MEL[s];
+    if (mn) { note(mtof(mn), t, 0.19, 'triangle', 0.12, M); note(mtof(mn + 12), t, 0.1, 'sine', 0.035, M); }
+    // 循环末尾小过门
+    if (s === 62) note(mtof(86), t, 0.08, 'triangle', 0.12, M);
+    if (s === 63) { snare(t, 0.2, M); note(mtof(88), t, 0.1, 'triangle', 0.12, M); }
+  }
+  function musSchedule() {
+    if (!MUS.on) return;
+    try {
+      var now = ac.currentTime;
+      while (MUS.next < now + 0.22) {
+        musStep(MUS.step, MUS.next);
+        MUS.step = (MUS.step + 1) % 64;
+        MUS.next += BGM_STEP;
+      }
+    } catch (e) {}
+  }
+  function musStart() {
+    if (MUS.on || !S.sfx || S.music === false) return;
+    try {
+      getAC();
+      if (!MUS.master) { MUS.master = ac.createGain(); MUS.master.gain.value = 0.0001; MUS.master.connect(ac.destination); }
+      MUS.master.gain.cancelScheduledValues(ac.currentTime);
+      MUS.master.gain.setValueAtTime(0.0001, ac.currentTime);
+      MUS.master.gain.exponentialRampToValueAtTime(0.3, ac.currentTime + 0.35);
+      MUS.on = true; MUS.step = 0; MUS.next = ac.currentTime + 0.06;
+      MUS.timer = setInterval(musSchedule, 45);
+      musSchedule();
+    } catch (e) {}
+  }
+  function musStop() {
+    if (!MUS.on) return;
+    MUS.on = false;
+    if (MUS.timer) { clearInterval(MUS.timer); MUS.timer = 0; }
+    try {
+      MUS.master.gain.cancelScheduledValues(ac.currentTime);
+      MUS.master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.1);
+    } catch (e) {}
+  }
 
   // ------------------------------------------------------------------ 提示 / 彩带
   var toastTimer = null;
@@ -502,12 +616,14 @@
       default: html = viewHome();
     }
     scr.innerHTML = html;
+    if (!(V.name === 'reward' && RG && RG.state === 'playing')) musStop();
     scr.classList.toggle('notab', !showTab);
     tabbar.classList.toggle('hidden', !showTab);
     if (showTab) tabbar.innerHTML = '<div class="inner">' +
       tabItem('home', '🏠', '学习') + tabItem('piggy', '💰', '存钱罐') + tabItem('settings', '⚙️', '设置') + '</div>';
     if (V.name === 'settings') renderLikes();
   }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) musStop(); });
   function tabItem(id, ic, label) {
     return '<button class="tab ' + (V.name === id ? 'on' : '') + '" data-act="go" data-arg="' + id + '">' +
       '<span class="ic">' + ic + '</span>' + label + '</button>';
@@ -1046,7 +1162,8 @@
   var rewardTimer = null;
   function playReward() {
     if (RG) { clearInterval(rewardTimer); }
-    RG = { state: 'playing', caught: 0, end: Date.now() + 15000, slots: [null, null, null, null, null, null, null, null, null] };
+    RG = { state: 'playing', caught: 0, end: Date.now() + 15000, lastSec: 99, slots: [null, null, null, null, null, null, null, null, null] };
+    musStart();
     render();
     rewardTimer = setInterval(rewardTick, 110);
   }
@@ -1056,13 +1173,17 @@
     var bar = document.querySelector('#timerbar i');
     if (bar) bar.style.width = Math.max(0, left / 15000 * 100) + '%';
     if (left <= 0) { finishReward(); return; }
+    if (left <= 3000) {
+      var sec = Math.ceil(left / 1000);
+      if (sec !== RG.lastSec) { RG.lastSec = sec; sfx('tick'); }
+    }
     if (Math.random() < 0.42) {
       var free = [];
       for (var i = 0; i < 9; i++) if (RG.slots[i] === null) free.push(i);
       if (free.length) {
         var idx = pick(free);
         var el = document.querySelector('.hole[data-arg="' + idx + '"]');
-        if (el) el.classList.add('up');
+        if (el) { el.classList.add('up'); sfx('up'); }
         RG.slots[idx] = setTimeout((function (i) {
           return function () {
             if (!RG || RG.state !== 'playing') return;
@@ -1076,19 +1197,20 @@
   }
   function whack(idx) {
     if (!RG || RG.state !== 'playing') return;
-    if (RG.slots[idx] === null) return;
+    if (RG.slots[idx] === null) { sfx('miss'); return; }
     clearTimeout(RG.slots[idx]);
     RG.slots[idx] = null;
     var el = document.querySelector('.hole[data-arg="' + idx + '"]');
     if (el) { el.classList.remove('up'); el.classList.add('hit'); setTimeout(function () { el.classList.remove('hit'); }, 160); }
+    sfx('hit', RG.caught); buzz();
     RG.caught++;
-    sfx('hit'); buzz();
     var chip = document.querySelector('.qmeta .chip');
     if (chip) chip.textContent = RG.caught + '/5';
     if (RG.caught >= 5) finishReward();
   }
   function finishReward() {
     clearInterval(rewardTimer);
+    musStop();
     if (RG && RG.state === 'playing') { RG.state = 'done'; render(); if (RG.caught >= 5) { sfx('win'); confetti(50); } else sfx('no'); }
   }
 
@@ -1370,6 +1492,8 @@
       '<div class="card mt12">' +
         '<div class="between"><div><div class="b">音效</div><div class="small muted">答对答错的提示音</div></div>' +
         '<button class="btn sm ' + (S.sfx ? '' : 'ghost') + '" data-act="toggleSfx">' + (S.sfx ? '开' : '关') + '</button></div>' +
+        '<div class="between mt12"><div><div class="b">🎵 抓蛋仔音乐</div><div class="small muted">玩抓蛋仔时的背景音乐</div></div>' +
+        '<button class="btn sm ' + (S.music === false ? 'ghost' : '') + '" data-act="toggleMusic">' + (S.music === false ? '关' : '开') + '</button></div>' +
       '</div>' +
       '<div class="card mt12">' +
         '<button class="btn ghost" data-act="goParent">👨‍👩‍👧 家长模式（查看提现 / 改密码）</button>' +
@@ -1507,7 +1631,7 @@
     openReward: function () { V.u = V.u || (G && G.unit && G.unit.id); openReward(); },
     playReward: function () { playReward(); },
     whack: function (a) { whack(parseInt(a, 10)); },
-    closeReward: function () { clearInterval(rewardTimer); V = { name: 'unit', u: V.u, tab: 'test' }; render(); },
+    closeReward: function () { clearInterval(rewardTimer); musStop(); V = { name: 'unit', u: V.u, tab: 'test' }; render(); },
     askMoney: function () { askMoney(); },
     goParent: function () { goParent(); },
     pin: function (a) { pin(a); },
@@ -1518,6 +1642,7 @@
     setBank: function (a) { S.bank = a; save(); render(); toast('已切换教材版本'); },
     setRate: function (a) { S.rate = parseFloat(a); save(); render(); },
     toggleSfx: function () { S.sfx = !S.sfx; save(); render(); if (S.sfx) sfx('ok'); },
+    toggleMusic: function () { S.music = (S.music === false); save(); render(); if (S.music) sfx('ok'); },
     testSay: function () { speak('Hello! Nice to meet you.'); },
     setName: function () {
       var n = window.prompt('小朋友的名字', S.name || '珈妮');
