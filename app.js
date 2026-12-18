@@ -213,25 +213,7 @@
     toast(kind === 'good' ? '👍 像！读得真好' : '🤔 再听一遍标准，多练几次就好');
     if (kind === 'good') sfx('ok'); else sfx('tap');
   }
-  function speakThen(text, cb) {
-    if (!hasTTS) { cb(); return; }
-    try {
-      speechSynthesis.cancel();
-      loadVoices();
-      var u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-GB'; u.rate = 0.84 * (S.rate || 1); u.pitch = 1.05;
-      var v = null, i;
-      for (i = 0; i < voices.length; i++) if (/en-GB/i.test(voices[i].lang)) { v = voices[i]; break; }
-      if (!v) for (i = 0; i < voices.length; i++) if (/en-US/i.test(voices[i].lang)) { v = voices[i]; break; }
-      if (!v && voices.length) v = voices[0];
-      if (v) u.voice = v;
-      var done = false;
-      function fin() { if (done) return; done = true; setTimeout(cb, 150); }
-      u.onend = fin; u.onerror = function () { setTimeout(fin, 300); };
-      speechSynthesis.speak(u);
-      setTimeout(fin, Math.max(1500, text.length * 110 + 900));
-    } catch (e) { cb(); }
-  }
+
   function viewRec() {
     var w = REC.w; if (!w) return viewHome();
     var recording = REC.state === 'recording';
@@ -268,6 +250,7 @@
   }
 
   // ------------------------------------------------------------------ 朗读
+  // 两层发音：① 在线真人发音（有道词典音频，清晰自然）② 系统 TTS 兜底（断网也能读）
   var voices = [];
   var hasTTS = ('speechSynthesis' in window);
   function loadVoices() {
@@ -276,25 +259,77 @@
   }
   loadVoices();
   if (hasTTS) { speechSynthesis.onvoiceschanged = loadVoices; }
-  function speak(text, slow) {
-    if (!hasTTS) { toast('这台设备不支持朗读 😢'); return; }
+
+  var SAY = { el: null, seq: 0 };
+  function sayUrl(text) { return 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(text) + '&type=2'; }
+  function sayEl() {
+    if (!SAY.el) {
+      try { SAY.el = new Audio(); SAY.el.preload = 'auto'; } catch (e) { SAY.el = null; }
+    }
+    return SAY.el;
+  }
+  function ttsSpeak(text, slow, done) {
+    if (!hasTTS) { if (done) done(); return; }
+    var fin = false;
+    function end() { if (fin) return; fin = true; if (done) setTimeout(done, 120); }
     try {
       speechSynthesis.cancel();
       loadVoices();
       var u = new SpeechSynthesisUtterance(text);
       u.lang = 'en-GB';
-      u.rate = (slow ? 0.5 : 0.88) * (S.rate || 1);
+      u.rate = (slow ? 0.55 : 0.88) * (S.rate || 1);
       u.pitch = 1.05;
       var v = null, i;
       for (i = 0; i < voices.length; i++) if (/en-GB/i.test(voices[i].lang)) { v = voices[i]; break; }
       if (!v) for (i = 0; i < voices.length; i++) if (/en-US/i.test(voices[i].lang)) { v = voices[i]; break; }
       if (!v && voices.length) v = voices[0];
       if (v) u.voice = v;
+      u.onend = end; u.onerror = end;
       speechSynthesis.speak(u);
-    } catch (e) {}
+      setTimeout(end, Math.max(1200, text.length * 110 + 900));
+    } catch (e) { end(); }
   }
-  // iOS 需要一次用户手势来解锁语音
+  function stopSay() {
+    SAY.seq++;
+    try { if (SAY.el) SAY.el.pause(); } catch (e) {}
+    try { if (hasTTS) speechSynthesis.cancel(); } catch (e) {}
+  }
+  // 朗读入口：speak(text[, slow][, cb])
+  function speak(text, slow, cb) {
+    if (typeof slow === 'function') { cb = slow; slow = false; }
+    if (!text) { if (cb) cb(); return; }
+    stopSay();
+    var seq = SAY.seq, ended = false, fell = false;
+    function fin() { if (ended) return; ended = true; if (cb) setTimeout(cb, 120); }
+    function fallback() { if (fell || seq !== SAY.seq) return; fell = true; ttsSpeak(text, slow, fin); }
+    if (navigator.onLine !== false) {
+      var a = sayEl();
+      if (a) {
+        var started = false;
+        a.onplaying = function () { if (seq === SAY.seq) started = true; };
+        a.onended = function () { if (seq === SAY.seq) fin(); };
+        a.onerror = function () { if (seq !== SAY.seq) return; if (!started) fallback(); else fin(); };
+        try {
+          a.pause();
+          a.src = sayUrl(text);
+          try { a.playbackRate = slow ? 0.7 : 1; } catch (e2) {}
+          var pr = a.play();
+          if (pr && pr.catch) pr.catch(function () { if (!started) fallback(); });
+          setTimeout(function () { if (seq === SAY.seq && !started) { try { a.pause(); } catch (e3) {} fallback(); } }, 2500);
+          setTimeout(function () { if (seq === SAY.seq) fin(); }, 15000);
+          return;
+        } catch (e4) {}
+      }
+    }
+    ttsSpeak(text, slow, fin);
+  }
+  function speakThen(text, cb) { speak(text, false, cb); }
+  // iOS 需要一次用户手势来解锁语音 + 音频元素
   document.addEventListener('pointerdown', function unlock() {
+    try {
+      var a = sayEl();
+      if (a) { a.src = 'data:audio/mp4;base64,AAAAGGZ0eXBtcDQyAAAAAG1wNDJpc29t'; try { var p0 = a.play(); if (p0 && p0.catch) p0.catch(function () {}); } catch (e) {} }
+    } catch (e) {}
     if (hasTTS) {
       try {
         var u = new SpeechSynthesisUtterance(' ');
@@ -575,7 +610,7 @@
         '<div class="mt12">' + u.words.map(function (w) {
           return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w.en) + '">' +
             '<span style="font-size:22px">' + w.emoji + '</span>' +
-            '<span class="grow"><b>' + esc(w.en) + '</b><br><span class="small muted">' + esc(w.zh) + '</span></span>' +
+            '<span class="grow"><b>' + esc(w.en) + '</b>' + (w.ipa ? ' <span class="small muted">' + esc(w.ipa) + '</span>' : '') + '<br><span class="small muted">' + esc(w.zh) + '</span></span>' +
             '<span style="font-size:18px;margin-right:10px" data-act="recWord" data-arg="' + esc(w.id) + '">🎤</span>' +
             '<span style="font-size:18px">🔊</span></div>';
         }).join('') + '</div>' +
