@@ -610,33 +610,11 @@
       '</div></div>';
   }
 
-  // ------------------------------------------------------------------ 小游戏乐园（蛋仔数独 / 蛋仔华容道 / 记忆翻牌）
+  // ------------------------------------------------------------------ 奖励小游戏复用组件（数独 / 华容道 / 记忆翻牌）
   var SD = null, SLP = null, MEM = null;
   function arcHead(title, right) {
-    return '<div class="row" style="margin-bottom:10px"><div class="back" data-act="go" data-arg="arcade">←</div>' +
-      '<div class="grow b" style="font-size:18px">' + title + '</div>' + (right || '') + '</div>';
-  }
-  function arcCard(id, ic, title, desc, bg, sub) {
-    return '<div class="unit" style="background:' + bg + '" data-act="go" data-arg="' + id + '">' +
-      '<div class="no" style="background:#fff">' + ic + '</div>' +
-      '<div class="grow"><div class="tt">' + title + '</div><div class="tm">' + desc + '</div>' +
-      (sub ? '<div class="tm" style="color:#6a48f5;font-weight:800">' + sub + '</div>' : '') + '</div>' +
-      '<div style="font-size:22px">›</div></div>';
-  }
-  function viewArcade() {
-    var a = S.arcade || {};
-    return '<div class="row" style="margin-bottom:12px"><div class="back" data-act="go" data-arg="home">←</div>' +
-      '<div class="grow"><div class="b" style="font-size:18px">🎮 小游戏乐园</div>' +
-      '<div class="small muted">学累了玩两分钟，脑子更灵活</div></div></div>' +
-      '<div class="units">' +
-        arcCard('sudoku', '🔢', '蛋仔数独 · 4×4', '每行、每列、每个 2×2 小格里 1–4 不重复', '#fff0d6',
-          a.sudoku ? '已通关 ' + a.sudoku + ' 次' : '简单模式 · 只留 6 个空格') +
-        arcCard('slide', '🧩', '蛋仔华容道 · 3×3', '点空格旁边的数字，把 1–8 按顺序排好', '#e8f4ff',
-          a.slide ? '最少 ' + a.slide + ' 步' : '随便滑，不会输') +
-        arcCard('memory', '🃏', '记忆翻牌 · 4×4', '翻开两张一样的就配对成功', '#ffe9f5',
-          a.mem ? '最少 ' + a.mem + ' 步翻完' : '8 对蛋仔，考考记性') +
-      '</div>' +
-      '<div class="center small muted mt16">玩完记得回去背单词哦 😉</div>';
+    return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
+      '<div class="grow b">' + title + '</div>' + (right || '') + '</div>';
   }
 
   // ---- 数独 4×4 ----
@@ -669,10 +647,11 @@
     }
     return n;
   }
-  function sdNew() {
+  function sdNew(n) {
+    var want = n || 4;
     var sol = sdGen(), puz = sol.slice(), removed = 0;
     var idx = sdShuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-    for (var k = 0; k < idx.length && removed < 6; k++) {
+    for (var k = 0; k < idx.length && removed < want; k++) {
       var i = idx[k], old = puz[i];
       puz[i] = 0;
       if (sdCount(puz.slice(), 2) === 1) removed++; else puz[i] = old;
@@ -697,11 +676,11 @@
     if (SD.g.indexOf(0) >= 0 || sdAny()) return false;
     SD.done = true;
     S.arcade = S.arcade || {}; S.arcade.sudoku = (S.arcade.sudoku || 0) + 1; save();
-    sfx('win'); confetti(40);
+    gameWin();
     return true;
   }
   function viewSudoku() {
-    if (!SD) sdNew();
+    if (!SD) sdNew(4);
     var bad = sdConf(SD.g), cells = '', blanks = 0;
     for (var i = 0; i < 16; i++) {
       var r = (i / 4) | 0, c = i % 4, cls = 'sdc';
@@ -737,9 +716,10 @@
   var SLP_COL = ['#ffd9e8', '#d9ecff', '#dcffe4', '#fff1c4', '#e8dcff', '#ffe0cf', '#d6f7f4', '#f2f2f7'];
   function slpNbrs(i) { var r = (i / 3) | 0, c = i % 3, o = []; if (r > 0) o.push(i - 3); if (r < 2) o.push(i + 3); if (c > 0) o.push(i - 1); if (c < 2) o.push(i + 1); return o; }
   function slpSolved() { for (var i = 0; i < 8; i++) if (SLP.t[i] !== i + 1) return false; return SLP.t[8] === 0; }
-  function slpNew() {
+  function slpNew(n) {
+    var steps = n || 8;
     var t = [1, 2, 3, 4, 5, 6, 7, 8, 0], b = 8, prev = -1;
-    for (var k = 0; k < 80; k++) {
+    for (var k = 0; k < steps; k++) {
       var nb = slpNbrs(b).filter(function (x) { return x !== prev; });
       var nx = nb[Math.floor(Math.random() * nb.length)];
       t[b] = t[nx]; t[nx] = 0; prev = b; b = nx;
@@ -817,10 +797,6 @@
       case 'badges': html = viewBadges(); showTab = false; break;
       case 'rec': html = viewRec(); showTab = false; break;
       case 'parent': html = viewParent(); showTab = false; break;
-      case 'arcade': html = viewArcade(); showTab = false; break;
-      case 'sudoku': html = viewSudoku(); showTab = false; break;
-      case 'slide': html = viewSlide(); showTab = false; break;
-      case 'memory': html = viewMemory(); showTab = false; break;
       default: html = viewHome();
     }
     scr.innerHTML = html;
@@ -870,12 +846,6 @@
         '<span class="ic">🎯</span>' +
         '<div class="grow"><div class="tt">整册大挑战 · 20 题</div>' +
         '<div class="ss">整册单词混着考 · 最高 ' + ((S.allBest || {})[S.bank] || 0) + ' / 20</div></div>' +
-        '<span style="font-size:20px">›</span>' +
-      '</div>' +
-      '<div class="mini mt12" data-act="go" data-arg="arcade">' +
-        '<span class="ic">🎮</span>' +
-        '<div class="grow"><div class="tt">小游戏乐园</div>' +
-        '<div class="ss">蛋仔数独 · 蛋仔华容道 · 记忆翻牌</div></div>' +
         '<span style="font-size:20px">›</span>' +
       '</div>' +
       '<div class="units">' + b.units.map(unitCard).join('') + '</div>' +
@@ -975,7 +945,7 @@
         '<div class="small muted">10 道题，答对 8 题就通关！</div></div></div>' +
         '<div class="mt12 small">' +
           '<div>🎧 听音选词　🀄 中英互选　⌨️ 拼写</div>' +
-          '<div class="mt8 muted">通关奖励：抓蛋仔小游戏 → 5 元零花钱券</div>' +
+          '<div class="mt8 muted">通关奖励：🎲 随机小游戏 → 5 元零花钱券</div>' +
         '</div>' +
         (p.pass ? '<div class="chip y mt12">已通关 · 最好成绩 ' + p.best + '/10 ' + '⭐'.repeat(p.stars) + '</div>' : '') +
         (locked ? '<div class="chip mt12">先把单词学一半再来哦（' + p.learned + '/' + u.words.length + '）</div>' : '') +
@@ -1309,7 +1279,7 @@
         G.wrong.map(function (w) { return '<div class="led" style="margin-bottom:8px" data-act="say" data-arg="' + esc(w) + '"><span class="grow"><b>' + esc(w) + '</b></span><span>🔊</span></div>'; }).join('') +
         '</div></div>' : '') +
       '<div class="mt16">' +
-        (isQuiz && r.passed ? '<button class="btn pink" data-act="openReward">🎁 去抓蛋仔领 5 元</button><div class="mt12"></div>' : '') +
+        (isQuiz && r.passed ? '<button class="btn pink" data-act="openReward">🎁 去闯关领 5 元</button><div class="mt12"></div>' : '') +
         '<button class="btn" data-act="retryQuiz">🔁 再来一次</button>' +
         '<div class="mt12"></div>' +
         (isAll ? '<button class="btn ghost" data-act="go" data-arg="home">回首页</button>'
@@ -1317,8 +1287,17 @@
       '</div>';
   }
 
-  // ------------------------------------------------------------------ 抓蛋仔（奖励小游戏）
+  // ------------------------------------------------------------------ 通关奖励 · 随机小游戏（赢了才能拿到 5 元券）
   var RG = null;
+  var RG_GAMES = ['whack', 'sudoku', 'slide', 'memory', 'odd', 'math'];
+  var RG_META = {
+    whack: { ic: '🎯', name: '抓蛋仔', how: '15 秒内点中 5 只蛋小黑' },
+    sudoku: { ic: '🔢', name: '蛋仔数独', how: '把 4×4 数独的 4 个空格填完' },
+    slide: { ic: '🧩', name: '蛋仔华容道', how: '点空格旁边的数字，把 1–8 排好' },
+    memory: { ic: '🃏', name: '记忆翻牌', how: '翻开全部 8 对蛋仔' },
+    odd: { ic: '🔍', name: '找不同', how: '5 关里找出不一样的那只蛋仔' },
+    math: { ic: '⚡', name: '蛋仔速算', how: '5 道 20 以内的加减法' }
+  };
   function openReward() {
     var u = unitOf(V.u);
     G = { unit: u };
@@ -1326,25 +1305,36 @@
     V.name = 'reward';
     render();
   }
+  // 各小游戏通关时调用：在奖励流程里就判定赢；否则只播音效
+  function gameWin() {
+    if (V.name === 'reward' && RG && RG.state === 'playing') { rewardWin(); return; }
+    sfx('win'); confetti(40);
+  }
+  function rewardWin() {
+    clearInterval(rewardTimer); rewardTimer = null;
+    if (RG && RG.state === 'playing') { RG.state = 'done'; RG.won = true; musStop(); sfx('win'); confetti(50); render(); }
+  }
+  function rewardLose() {
+    clearInterval(rewardTimer); rewardTimer = null;
+    if (RG && RG.state === 'playing') { RG.state = 'done'; RG.won = false; musStop(); sfx('no'); render(); }
+  }
   function viewReward() {
     var u = G.unit, p = prog(u);
     if (RG && RG.state === 'playing') {
-      var holes = '';
-      for (var i = 0; i < 9; i++) {
-        holes += '<div class="hole" data-act="whack" data-arg="' + i + '"><div class="mole">' + mascot('happy') + '</div></div>';
-      }
-      return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
-        '<div class="grow b">抓蛋仔 · 抓到 5 只</div><div class="chip y">' + RG.caught + '/5</div></div>' +
-        '<div class="card flat" style="padding:12px"><div class="small b center">点蛋小黑！15 秒内抓到 5 只就赢 🎯</div>' +
-        '<div class="timerbar" id="timerbar"><i></i></div></div>' +
-        '<div class="holes">' + holes + '</div>';
+      if (RG.game === 'whack') return viewWhack();
+      if (RG.game === 'sudoku') return viewSudoku();
+      if (RG.game === 'slide') return viewSlide();
+      if (RG.game === 'memory') return viewMemory();
+      if (RG.game === 'odd') return viewOdd();
+      if (RG.game === 'math') return viewMath();
     }
     if (RG && RG.state === 'done') {
-      if (RG.caught >= 5) {
+      if (RG.won) {
         var already = p.rewarded || (S.pending && S.pending.unitId === u.id);
+        var big = RG.game === 'whack' ? ('抓到 ' + RG.caught + ' 只蛋仔！') : (RG_META[RG.game].ic + ' ' + RG_META[RG.game].name + ' 通关！');
         return '<div class="card center pop" style="padding:24px 18px">' +
           '<div style="width:110px;margin:0 auto">' + mascot('wow', 'bob') + '</div>' +
-          '<div style="font-size:22px;font-weight:900">抓到 ' + RG.caught + ' 只蛋仔！</div>' +
+          '<div style="font-size:22px;font-weight:900">' + big + '</div>' +
           '<div class="small muted mt8">你赢得了 5 元零花钱券 🎟️</div>' +
           (already ? '' : '<div class="row mt12" style="justify-content:center;gap:8px"><img class="avatar sm" src="' + dadImg() + '" alt=""><span class="small b">拿去给爸爸看看 →</span></div>') +
           (already
@@ -1353,40 +1343,73 @@
           '<button class="btn ghost mt12" data-act="closeReward">返回</button>' +
           '</div>';
       }
+      var lost = RG.game === 'whack'
+        ? ('抓到 ' + RG.caught + ' 只，还差 ' + Math.max(0, 5 - RG.caught) + ' 只')
+        : (RG_META[RG.game].ic + ' ' + RG_META[RG.game].name + ' 没完成');
       return '<div class="card center pop" style="padding:24px 18px">' +
         '<div style="width:110px;margin:0 auto">' + mascot('sad') + '</div>' +
-        '<div style="font-size:20px;font-weight:900">抓到 ' + RG.caught + ' 只，还差 ' + (5 - RG.caught) + ' 只</div>' +
-        '<div class="small muted mt8">手快一点，蛋小黑就跑掉啦！</div>' +
-        '<button class="btn mt16" data-act="playReward">再玩一次</button>' +
+        '<div style="font-size:20px;font-weight:900">' + lost + '</div>' +
+        '<div class="small muted mt8">' + (RG.game === 'whack' ? '手快一点，蛋小黑就跑掉啦！' : '再来一次就好，这回一定行！') + '</div>' +
+        '<button class="btn mt16" data-act="playReward">🎲 再抽一个玩</button>' +
         '<button class="btn ghost mt12" data-act="closeReward">返回</button>' +
         '</div>';
     }
+    // 开始前：介绍 + 六种小游戏一览
     return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
       '<div class="grow b">奖励小游戏</div><div class="chip y">Unit ' + u.no + '</div></div>' +
       '<div class="card center" style="padding:22px 16px">' +
         '<div style="width:120px;margin:0 auto">' + mascot('happy', 'bob') + '</div>' +
-        '<div style="font-size:20px;font-weight:900;margin-top:8px">抓蛋仔</div>' +
-        '<div class="small muted mt8">15 秒内点中 5 只蛋小黑，<br>就能拿到 <b>5 元零花钱券</b> 🎟️</div>' +
+        '<div style="font-size:20px;font-weight:900;margin-top:8px">🎲 随机小游戏</div>' +
+        '<div class="small muted mt8">每次通关随机抽一个，<br>赢了才能拿到 <b>5 元零花钱券</b> 🎟️</div>' +
+        '<div class="rggrid mt12">' + RG_GAMES.map(function (g) {
+          return '<div class="rgitem">' + RG_META[g].ic + ' ' + RG_META[g].name + '</div>';
+        }).join('') + '</div>' +
         (p.rewarded ? '<div class="chip mt12">这个单元已经领过奖励了</div>' : '') +
-        '<button class="btn mint mt16" data-act="playReward">开始抓！</button>' +
+        '<button class="btn mint mt16" data-act="playReward">🎲 抽一个开始！</button>' +
         '<button class="btn ghost mt12" data-act="closeReward">先不玩</button>' +
       '</div>';
   }
 
   var rewardTimer = null;
   function playReward() {
-    if (RG) { clearInterval(rewardTimer); }
-    RG = { state: 'playing', caught: 0, end: Date.now() + 15000, lastSec: 99, slots: [null, null, null, null, null, null, null, null, null] };
+    clearInterval(rewardTimer); rewardTimer = null;
+    var game = pick(RG_GAMES);
+    if (game === S.lastRG && RG_GAMES.length > 1) {
+      game = RG_GAMES[(RG_GAMES.indexOf(game) + 1 + Math.floor(Math.random() * (RG_GAMES.length - 1))) % RG_GAMES.length];
+    }
+    S.lastRG = game; save();
+    RG = { game: game, state: 'playing', won: false };
+    if (game === 'whack') {
+      RG.caught = 0; RG.end = Date.now() + 15000; RG.lastSec = 99; RG.slots = [null, null, null, null, null, null, null, null, null];
+      rewardTimer = setInterval(rewardTick, 110);
+    }
+    else if (game === 'sudoku') { sdNew(4); SD.sel = -1; }
+    else if (game === 'slide') { slpNew(8); }
+    else if (game === 'memory') { memNew(); }
+    else if (game === 'odd') { oddNew(); }
+    else if (game === 'math') { mathNew(); }
     musStart();
     render();
-    rewardTimer = setInterval(rewardTick, 110);
+  }
+
+  // ---- 小游戏 1：抓蛋仔（打地鼠）----
+  function viewWhack() {
+    var holes = '';
+    for (var i = 0; i < 9; i++) {
+      holes += '<div class="hole" data-act="whack" data-arg="' + i + '"><div class="mole">' + mascot('happy') + '</div></div>';
+    }
+    return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
+      '<div class="grow b">🎯 抓蛋仔 · 抓到 5 只</div><div class="chip y">' + RG.caught + '/5</div></div>' +
+      '<div class="card flat" style="padding:12px"><div class="small b center">点蛋小黑！15 秒内抓到 5 只就赢 🎯</div>' +
+      '<div class="timerbar" id="timerbar"><i></i></div></div>' +
+      '<div class="holes">' + holes + '</div>';
   }
   function rewardTick() {
-    if (!RG || RG.state !== 'playing') return;
+    if (!RG || RG.state !== 'playing' || RG.game !== 'whack') return;
     var left = RG.end - Date.now();
     var bar = document.querySelector('#timerbar i');
     if (bar) bar.style.width = Math.max(0, left / 15000 * 100) + '%';
-    if (left <= 0) { finishReward(); return; }
+    if (left <= 0) { rewardLose(); return; }
     if (left <= 3000) {
       var sec = Math.ceil(left / 1000);
       if (sec !== RG.lastSec) { RG.lastSec = sec; sfx('tick'); }
@@ -1410,7 +1433,7 @@
     }
   }
   function whack(idx) {
-    if (!RG || RG.state !== 'playing') return;
+    if (!RG || RG.state !== 'playing' || RG.game !== 'whack') return;
     if (RG.slots[idx] === null) { sfx('miss'); return; }
     clearTimeout(RG.slots[idx]);
     RG.slots[idx] = null;
@@ -1420,12 +1443,75 @@
     RG.caught++;
     var chip = document.querySelector('.qmeta .chip');
     if (chip) chip.textContent = RG.caught + '/5';
-    if (RG.caught >= 5) finishReward();
+    if (RG.caught >= 5) rewardWin();
   }
-  function finishReward() {
-    clearInterval(rewardTimer);
-    musStop();
-    if (RG && RG.state === 'playing') { RG.state = 'done'; render(); if (RG.caught >= 5) { sfx('win'); confetti(50); } else sfx('no'); }
+
+  // ---- 小游戏 5：找不同（9 只蛋仔里找不一样的那只，共 5 关）----
+  var OD = null;
+  var EGG_IMGS = ['img/chars/egg_hei.png', 'img/chars/egg_huang.png', 'img/chars/egg_fen.png', 'img/chars/egg_lan.png', 'img/chars/egg_lv.png', 'img/chars/egg_hong.png'];
+  function oddNew() { OD = { r: 1, total: 5, grid: [], ans: 0, lock: false }; oddRound(); }
+  function oddRound() {
+    var a = pick(EGG_IMGS), b = a, k = 0;
+    while (b === a && k++ < 20) b = pick(EGG_IMGS);
+    OD.ans = Math.floor(Math.random() * 9);
+    OD.grid = [];
+    for (var i = 0; i < 9; i++) OD.grid.push(i === OD.ans ? b : a);
+    OD.lock = false;
+  }
+  function viewOdd() {
+    var cells = '';
+    for (var i = 0; i < 9; i++) cells += '<button class="odc" data-act="oddTap" data-arg="' + i + '"><img src="' + OD.grid[i] + '" alt="蛋仔" draggable="false"></button>';
+    return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
+      '<div class="grow b">🔍 找不同</div><div class="chip y">第 ' + OD.r + '/' + OD.total + ' 关</div></div>' +
+      '<div class="card flat" style="padding:12px"><div class="small b center">找出不一样的那只蛋仔，点它！</div></div>' +
+      '<div class="oddg">' + cells + '</div>';
+  }
+  function oddTap(i) {
+    if (!OD || OD.lock || !(RG && RG.state === 'playing' && RG.game === 'odd')) return;
+    if (i === OD.ans) {
+      sfx('ok'); OD.r++;
+      if (OD.r > OD.total) { rewardWin(); return; }
+      oddRound(); render();
+    } else {
+      sfx('no'); OD.lock = true;
+      var el = document.querySelector('.odc[data-arg="' + i + '"]');
+      if (el) el.classList.add('bad');
+      setTimeout(function () { OD.lock = false; if (V.name === 'reward' && RG && RG.state === 'playing') render(); }, 450);
+    }
+  }
+
+  // ---- 小游戏 6：蛋仔速算（5 道 20 以内加减法）----
+  var MA = null;
+  function mathNew() { MA = { i: 0, total: 5, q: '', opts: [], ans: 0, lock: false }; mathQ(); }
+  function mathQ() {
+    var a = 2 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * 9);
+    var plus = Math.random() < 0.5;
+    if (!plus && b > a) { var t = a; a = b; b = t; }
+    var ans = plus ? a + b : a - b;
+    var set = [ans], guard = 0;
+    while (set.length < 4 && guard++ < 80) {
+      var d = ans + Math.floor(Math.random() * 9) - 4;
+      if (d >= 0 && d <= 20 && set.indexOf(d) < 0) set.push(d);
+    }
+    MA.ans = ans; MA.opts = shuffle(set);
+    MA.q = a + ' ' + (plus ? '+' : '−') + ' ' + b + ' = ?';
+  }
+  function viewMath() {
+    var opts = MA.opts.map(function (v) { return '<button class="btn mopt" data-act="mathPick" data-arg="' + v + '">' + v + '</button>'; }).join('');
+    return '<div class="qmeta"><div class="back" data-act="closeReward">←</div>' +
+      '<div class="grow b">⚡ 蛋仔速算</div><div class="chip y">第 ' + (MA.i + 1) + '/' + MA.total + ' 题</div></div>' +
+      '<div class="card center" style="padding:22px 16px"><div style="font-size:34px;font-weight:900;letter-spacing:2px">' + MA.q + '</div></div>' +
+      '<div class="mopts mt12">' + opts + '</div>';
+  }
+  function mathPick(v) {
+    if (!MA || !(RG && RG.state === 'playing' && RG.game === 'math')) return;
+    if (v === MA.ans) {
+      sfx('ok'); MA.i++;
+      if (MA.i >= MA.total) { rewardWin(); return; }
+      mathQ(); render();
+    } else {
+      sfx('no'); toast('再算一遍试试～');
+    }
   }
 
   function askMoney() {
@@ -1450,7 +1536,7 @@
       '<div class="card" style="background:#fff6cc">' +
         '<div class="row" style="gap:8px"><img class="avatar sm" src="' + kidImg() + '" alt=""><span class="small b muted">' + esc(S.name || '珈妮') + ' 现在存了</span></div>' +
         '<div class="balance">¥' + S.balance.toFixed(0) + '<span style="font-size:16px;font-weight:700;color:#7b7b8c"> 元</span></div>' +
-        '<div class="small muted mt8">每通关一个单元 → 抓蛋仔 → 向爸爸要 5 元</div>' +
+        '<div class="small muted mt8">每通关一个单元 → 随机小游戏 → 向爸爸要 5 元</div>' +
         (S.goal
           ? '<div class="mt12"><div class="between small b"><span>🎯 ' + esc(S.goal.name) + '</span><span>' + Math.min(100, Math.round(S.balance / S.goal.amount * 100)) + '%</span></div>' +
             '<div class="bar mt8"><i style="width:' + Math.min(100, Math.round(S.balance / S.goal.amount * 100)) + '%"></i></div>' +
@@ -1877,6 +1963,8 @@
       S.name = n; save(); render(); toast('好的，' + n + '！');
     },
     like: function () { sendLike(); },
+    oddTap: function (a) { oddTap(parseInt(a, 10)); },
+    mathPick: function (a) { mathPick(parseInt(a, 10)); },
     sdCell: function (a) { if (!SD || SD.done) return; SD.sel = parseInt(a, 10); sfx('tap'); render(); },
     sdNum: function (a) {
       if (!SD || SD.done) return;
@@ -1895,7 +1983,7 @@
       render();
     },
     sdReset: function () { if (!SD) return; SD.g = SD.init.slice(); SD.sel = -1; SD.done = false; sfx('tap'); render(); },
-    sdNew: function () { sdNew(); sfx('ok'); render(); },
+    sdNew: function () { sdNew(4); sfx('ok'); render(); },
     slpTap: function (a) {
       if (!SLP || SLP.done) return;
       var i = parseInt(a, 10), b = SLP.t.indexOf(0);
@@ -1904,7 +1992,7 @@
       if (slpSolved()) {
         SLP.done = true; S.arcade = S.arcade || {};
         if (!S.arcade.slide || SLP.moves < S.arcade.slide) S.arcade.slide = SLP.moves;
-        save(); sfx('win'); confetti(40);
+        save(); gameWin();
       }
       render();
     },
@@ -1923,7 +2011,7 @@
           if (MEM.c.every(function (z) { return z.done; })) {
             MEM.done = true; S.arcade = S.arcade || {};
             if (!S.arcade.mem || MEM.moves < S.arcade.mem) S.arcade.mem = MEM.moves;
-            save(); sfx('win'); confetti(40);
+            save(); gameWin();
           }
         } else {
           MEM.lock = true;
@@ -1982,5 +2070,5 @@
     }
   });
   // 调试用
-  window.__egg = { S: function () { return S; }, V: function () { return V; }, G: function () { return G; }, SD: function () { return SD; }, SLP: function () { return SLP; }, MEM: function () { return MEM; } };
+  window.__egg = { S: function () { return S; }, V: function () { return V; }, G: function () { return G; }, SD: function () { return SD; }, SLP: function () { return SLP; }, MEM: function () { return MEM; }, RG: function () { return RG; }, OD: function () { return OD; }, MA: function () { return MA; } };
 })();
