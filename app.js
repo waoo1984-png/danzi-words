@@ -24,7 +24,7 @@
 
   // ------------------------------------------------------------------ 存档
   function defaults() {
-    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, music: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null, allBest: {}, reads: {}, family: {}, liked: 0 };
+    return { bank: 'pep2012', name: '珈妮', prog: {}, balance: 0, ledger: [], pending: null, pin: '8888', rate: 1, sfx: true, music: true, wrong: {}, days: {}, badges: {}, flags: {}, goal: null, allBest: {}, reads: {}, family: {}, liked: 0, arcade: {} };
   }
   var S;
   function load() {
@@ -514,16 +514,11 @@
     return '<img class="egg ' + (extra || '') + '" src="' + src + '" alt="蛋仔" draggable="false">';
   }
 
-  // ------------------------------------------------------------------ 哥哥的话
-  var BRO = {
-    home: ['珈妮加油，哥相信你！', '背单词不难，一天一点就成了。', '错几个没关系，再看一遍就会了。', '你认真起来的样子超厉害！', '背完这一单元，哥请你喝奶茶 🧋', '哥当年也是这么背过来的 😄'],
-    pass: ['满分！珈妮真厉害，哥都看呆了。', '通关啦！这单元我都没你背得熟。', '漂亮！下一单元继续冲。', '厉害呀，这速度哥都追不上。'],
-    fail: ['别灰心，错的词哥陪你再看一遍。', '就差一点点，再来一次肯定行。', '没事，谁都有记不住的时候，加油！', '这次当热身，下一次稳过。']
-  };
+  // ------------------------------------------------------------------ 哥哥的话（首页那张卡 = 第 6 位鼓励者）
   function broCard(kind, fixed) {
-    var arr = BRO[kind] || BRO.home;
+    var gf = fam('hong') || PEOPLE[5];
+    var arr = kind === 'pass' ? gf.pass : kind === 'fail' ? gf.fail : gf.say;
     var line = fixed || arr[Math.floor(Date.now() / 86400000) % arr.length];
-    var gf = fam('gege') || { name: '哥哥 珈恒', img: 'img/gege.jpg' };
     return '<div class="card mt12" style="background:#eef7ff;padding:12px 14px">' +
       '<div class="row" style="gap:10px">' +
         '<img class="avatar sm" src="' + gf.img + '" alt="">' +
@@ -532,39 +527,71 @@
       '</div></div>';
   }
 
-  // ------------------------------------------------------------------ 家人团（每个单元一位）
+  // ------------------------------------------------------------------ 鼓励者（默认 6 只蛋仔；家长模式可一键换成家人）
   var PEOPLE = [
-    { id: 'mama', name: '妈妈', img: 'img/mama.jpg',
-      say: ['这一单元的单词不难，妈妈相信你！', '读错了没关系，再大声读一遍。', '妈妈陪你把这个单元拿下！', '每天 10 分钟，你就是最棒的。'],
-      pass: ['太棒了！妈妈为你骄傲 🌟', '这一单元过了，妈妈给你点个大大的赞！'],
-      fail: ['没关系，妈妈陪你再看一遍。', '就差一点点，再来一次就好。'] },
-    { id: 'yeye', name: '爷爷', img: 'img/yeye.jpg',
-      say: ['单词要一个一个过，急不得。', '谁都是从不会到会的，慢慢来。', '认真读，读出声，记得牢。', '把这一单元拿下，爷爷给你点赞。'],
-      pass: ['好！有出息，爷爷给你竖大拇指 👍', '干得漂亮，这一单元过关了！'],
-      fail: ['别急，慢慢来，爷爷相信你。', '错了不要紧，记牢就是收获。'] },
-    { id: 'nainai', name: '奶奶', img: 'img/nainai.jpg',
-      say: ['乖孙，读得真好听，奶奶爱听。', '慢慢读，奶奶在这儿陪着你。', '背会一个是一个，不着急。', '奶奶给你加油，你肯定行。'],
-      pass: ['真棒！奶奶晚上给你做好吃的 🍲', '我的乖孙最厉害了！'],
-      fail: ['没事没事，明天再来，奶奶等着你。', '累了就歇会儿，奶奶不催你。'] },
-    { id: 'laolao', name: '姥姥', img: 'img/laolao.jpg',
-      say: ['姥姥给你加油，一个一个来。', '读得响一点儿，姥姥听着高兴。', '学习要扎实，这一单元别落下。', '你认真的样子最好看。'],
-      pass: ['真棒！姥姥喜欢你这样的劲头 🌺', '过关啦，姥姥给你鼓掌！'],
-      fail: ['不要紧，姥姥陪你再学一遍。', '再来一次，姥姥相信你。'] },
-    { id: 'laoye', name: '姥爷（好朋友的）', img: 'img/laoye.jpg',
-      say: ['姥爷听说了，你学得很好，继续加油！', '学习不怕慢，就怕站，你已经在走了。', '每天进步一点点，就是了不起。', '背单词就像走路，一步一个脚印。'],
-      pass: ['好孩子，真不简单，姥爷为你高兴 👍', '通关啦，姥爷替你开心！'],
-      fail: ['别气馁，姥爷看好你。', '再来一次，你可以的。'] },
-    { id: 'gege', name: '哥哥 珈恒', img: 'img/gege.jpg',
-      say: ['这一单元的单词我都未必背得比你熟。', '哥相信你，加油！', '慢慢来，哥陪着你。', '背完这一单元，哥请你喝奶茶 🧋'],
-      pass: ['通关啦！这单元我都没你背得熟，厉害 👍', '漂亮，下一单元继续冲！'],
-      fail: ['别灰心，错的词哥陪你再看一遍。', '这次当热身，下一次稳过。'] }
+    { id: 'hei', name: '蛋小黑', img: 'img/chars/egg_hei.png',
+      say: ['别怕难，蛋小黑陪你一个一个拿下！', '读错了没关系，再大声读一遍。', '我跑得快，但我会等你——慢慢来。', '每天 10 分钟，你就能超过昨天的自己。'],
+      pass: ['太棒了！蛋小黑给你竖个大拇指 👍', '这一单元过了，厉害厉害！'],
+      fail: ['没关系，蛋小黑陪你再看一遍。', '就差一点点，再来一次就好。'],
+      kin: { name: '妈妈', img: 'img/mama.jpg',
+        say: ['这一单元的单词不难，妈妈相信你！', '读错了没关系，再大声读一遍。', '妈妈陪你把这个单元拿下！', '每天 10 分钟，你就是最棒的。'],
+        pass: ['太棒了！妈妈为你骄傲 🌟', '这一单元过了，妈妈给你点个大大的赞！'],
+        fail: ['没关系，妈妈陪你再看一遍。', '就差一点点，再来一次就好。'] } },
+    { id: 'huang', name: '蛋小黄', img: 'img/chars/egg_huang.png',
+      say: ['冲鸭！这一单元我们一起滚过去！', '读大声一点，我在旁边给你打拍子 🥁', '单词就像滚雪球，越滚越熟！', '今天会 5 个，明天就会 10 个。'],
+      pass: ['哇哦！你过啦，蛋小黄开心得转圈圈 🎉', '太厉害了，给你一个大大的拥抱！'],
+      fail: ['哎哟差一点点，再来一次肯定行！', '别急，蛋小黄陪你重新来过～'],
+      kin: { name: '爷爷', img: 'img/yeye.jpg',
+        say: ['单词要一个一个过，急不得。', '谁都是从不会到会的，慢慢来。', '认真读，读出声，记得牢。', '把这一单元拿下，爷爷给你点赞。'],
+        pass: ['好！有出息，爷爷给你竖大拇指 👍', '干得漂亮，这一单元过关了！'],
+        fail: ['别急，慢慢来，爷爷相信你。', '错了不要紧，记牢就是收获。'] } },
+    { id: 'fen', name: '蛋小粉', img: 'img/chars/egg_fen.png',
+      say: ['单词要一点一点记，像糖果一颗一颗吃 🍬', '慢慢读，读出声，记得更牢哦。', '这一单元不难的，我陪你。', '你已经很努力了，我看得见。'],
+      pass: ['好棒好棒！蛋小粉给你撒糖 🌸', '过关啦，你的努力有回报了！'],
+      fail: ['不要难过，我们再来一次就好。', '错一个改一个，慢慢就都会了。'],
+      kin: { name: '奶奶', img: 'img/nainai.jpg',
+        say: ['乖孙，读得真好听，奶奶爱听。', '慢慢读，奶奶在这儿陪着你。', '背会一个是一个，不着急。', '奶奶给你加油，你肯定行。'],
+        pass: ['真棒！奶奶晚上给你做好吃的 🍲', '我的乖孙最厉害了！'],
+        fail: ['没事没事，明天再来，奶奶等着你。', '累了就歇会儿，奶奶不催你。'] } },
+    { id: 'lan', name: '蛋小蓝', img: 'img/chars/egg_lan.png',
+      say: ['深呼吸——我们一个一个词来。', '读错了不要紧，再听一遍，再读一遍。', '把这一单元拿下，蛋小蓝帮你数着。', '安静地学 10 分钟，胜过着急地学 1 小时。'],
+      pass: ['稳稳的！这一单元完成得很好 ✅', '做得漂亮，继续稳稳向前。'],
+      fail: ['没事，我们回头再理一遍。', '这次当练习，下次一定过。'],
+      kin: { name: '姥姥', img: 'img/laolao.jpg',
+        say: ['姥姥给你加油，一个一个来。', '读得响一点儿，姥姥听着高兴。', '学习要扎实，这一单元别落下。', '你认真的样子最好看。'],
+        pass: ['真棒！姥姥喜欢你这样的劲头 🌺', '过关啦，姥姥给你鼓掌！'],
+        fail: ['不要紧，姥姥陪你再学一遍。', '再来一次，姥姥相信你。'] } },
+    { id: 'lv', name: '蛋小绿', img: 'img/chars/egg_lv.png',
+      say: ['像小草一样，每天长高一点点 🌱', '这一单元就快被你拿下了，加油！', '读一读，背一背，单词就住进脑子里啦。', '别急，慢慢来才最快。'],
+      pass: ['绿啦！过关成功，蛋小绿给你鼓掌 👏', '真厉害，明天再接再厉！'],
+      fail: ['没关系，种子发芽也要时间，再来一次。', '别泄气，我陪着你。'],
+      kin: { name: '姥爷（好朋友的）', img: 'img/laoye.jpg',
+        say: ['姥爷听说了，你学得很好，继续加油！', '学习不怕慢，就怕站，你已经在走了。', '每天进步一点点，就是了不起。', '背单词就像走路，一步一个脚印。'],
+        pass: ['好孩子，真不简单，姥爷为你高兴 👍', '通关啦，姥爷替你开心！'],
+        fail: ['别气馁，姥爷看好你。', '再来一次，你可以的。'] } },
+    { id: 'hong', name: '蛋小红', img: 'img/chars/egg_hong.png',
+      say: ['这一单元的单词，我们比一比谁记得快！', '加油！冲刺的时候到了 🔥', '别怕错，错了才知道哪里要补。', '每天进步一点点，就往前一大步。'],
+      pass: ['漂亮！这一单元拿下，我给你记一分 🏆', '好样的，下一单元继续冲！'],
+      fail: ['这次当热身，下一次稳稳过。', '差一点就到了，再来！'],
+      kin: { name: '哥哥 珈恒', img: 'img/gege.jpg',
+        say: ['这一单元的单词我都未必背得比你熟。', '哥相信你，加油！', '慢慢来，哥陪着你。', '背完这一单元，哥请你喝奶茶 🧋'],
+        pass: ['通关啦！这单元我都没你背得熟，厉害 👍', '漂亮，下一单元继续冲！'],
+        fail: ['别灰心，错的词哥陪你再看一遍。', '这次当热身，下一次稳过。'] } }
   ];
+  function seat(id) {
+    for (var i = 0; i < PEOPLE.length; i++) if (PEOPLE[i].id === id) return PEOPLE[i];
+    return null;
+  }
+  // 小朋友头像 / 爸爸头像：默认也是蛋仔，家长模式可换回家人照片
+  function kidImg() { return S.kidImg || 'img/chars/egg_huang.png'; }
+  function dadImg() { return S.dadImg || 'img/chars/egg_hei.png'; }
+  // 取某一位“当前生效”的鼓励者：默认蛋仔；S.family[id].kind === 'family' 时换成家人预设；name/img 可单独覆盖
   function fam(id) {
-    var p = null;
-    for (var i = 0; i < PEOPLE.length; i++) if (PEOPLE[i].id === id) p = PEOPLE[i];
+    var p = seat(id);
     if (!p) return null;
     var o = (S.family || {})[id] || {};
-    return { id: p.id, name: o.name || p.name, img: o.img || p.img, say: p.say, pass: p.pass, fail: p.fail };
+    var base = (o.kind === 'family' && p.kin) ? p.kin : p;
+    return { id: p.id, name: o.name || base.name, img: o.img || base.img, say: base.say, pass: base.pass, fail: base.fail, kind: (o.kind === 'family' ? 'family' : 'egg') };
   }
   function unitPerson(u) {
     var bi = 0;
@@ -572,15 +599,192 @@
     return PEOPLE[((u.no - 1) + bi) % PEOPLE.length];
   }
   function personCard(p, kind, fixed) {
-    var arr = kind === 'pass' ? p.pass : kind === 'fail' ? p.fail : p.say;
-    var line = fixed || arr[Math.floor(Date.now() / 86400000) % arr.length];
     var f = fam(p.id) || p;
+    var arr = kind === 'pass' ? f.pass : kind === 'fail' ? f.fail : f.say;
+    var line = fixed || arr[Math.floor(Date.now() / 86400000) % arr.length];
     return '<div class="card mt12" style="background:#eef7ff;padding:12px 14px">' +
       '<div class="row" style="gap:10px">' +
         '<img class="avatar sm" src="' + f.img + '" alt="">' +
         '<div class="grow"><div class="small b">' + esc(f.name) + '</div>' +
         '<div class="small muted">' + esc(line) + '</div></div>' +
       '</div></div>';
+  }
+
+  // ------------------------------------------------------------------ 小游戏乐园（蛋仔数独 / 蛋仔华容道 / 记忆翻牌）
+  var SD = null, SLP = null, MEM = null;
+  function arcHead(title, right) {
+    return '<div class="row" style="margin-bottom:10px"><div class="back" data-act="go" data-arg="arcade">←</div>' +
+      '<div class="grow b" style="font-size:18px">' + title + '</div>' + (right || '') + '</div>';
+  }
+  function arcCard(id, ic, title, desc, bg, sub) {
+    return '<div class="unit" style="background:' + bg + '" data-act="go" data-arg="' + id + '">' +
+      '<div class="no" style="background:#fff">' + ic + '</div>' +
+      '<div class="grow"><div class="tt">' + title + '</div><div class="tm">' + desc + '</div>' +
+      (sub ? '<div class="tm" style="color:#6a48f5;font-weight:800">' + sub + '</div>' : '') + '</div>' +
+      '<div style="font-size:22px">›</div></div>';
+  }
+  function viewArcade() {
+    var a = S.arcade || {};
+    return '<div class="row" style="margin-bottom:12px"><div class="back" data-act="go" data-arg="home">←</div>' +
+      '<div class="grow"><div class="b" style="font-size:18px">🎮 小游戏乐园</div>' +
+      '<div class="small muted">学累了玩两分钟，脑子更灵活</div></div></div>' +
+      '<div class="units">' +
+        arcCard('sudoku', '🔢', '蛋仔数独 · 4×4', '每行、每列、每个 2×2 小格里 1–4 不重复', '#fff0d6',
+          a.sudoku ? '已通关 ' + a.sudoku + ' 次' : '简单模式 · 只留 6 个空格') +
+        arcCard('slide', '🧩', '蛋仔华容道 · 3×3', '点空格旁边的数字，把 1–8 按顺序排好', '#e8f4ff',
+          a.slide ? '最少 ' + a.slide + ' 步' : '随便滑，不会输') +
+        arcCard('memory', '🃏', '记忆翻牌 · 4×4', '翻开两张一样的就配对成功', '#ffe9f5',
+          a.mem ? '最少 ' + a.mem + ' 步翻完' : '8 对蛋仔，考考记性') +
+      '</div>' +
+      '<div class="center small muted mt16">玩完记得回去背单词哦 😉</div>';
+  }
+
+  // ---- 数独 4×4 ----
+  function sdShuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function sdGen() {
+    var g = [1, 2, 3, 4, 3, 4, 1, 2, 2, 1, 4, 3, 4, 3, 2, 1];
+    function swapR(r1, r2) { for (var c = 0; c < 4; c++) { var t = g[r1 * 4 + c]; g[r1 * 4 + c] = g[r2 * 4 + c]; g[r2 * 4 + c] = t; } }
+    function swapC(c1, c2) { for (var r = 0; r < 4; r++) { var t = g[r * 4 + c1]; g[r * 4 + c1] = g[r * 4 + c2]; g[r * 4 + c2] = t; } }
+    if (Math.random() < 0.5) { swapR(0, 2); swapR(1, 3); }
+    if (Math.random() < 0.5) swapR(0, 1);
+    if (Math.random() < 0.5) swapR(2, 3);
+    if (Math.random() < 0.5) { swapC(0, 2); swapC(1, 3); }
+    if (Math.random() < 0.5) swapC(0, 1);
+    if (Math.random() < 0.5) swapC(2, 3);
+    var m = sdShuffle([1, 2, 3, 4]);
+    return g.map(function (v) { return m[v - 1]; });
+  }
+  function sdOk(g, i, v) {
+    var r = (i / 4) | 0, c = i % 4, k;
+    for (k = 0; k < 4; k++) if (g[r * 4 + k] === v || g[k * 4 + c] === v) return false;
+    var br = r < 2 ? 0 : 2, bc = c < 2 ? 0 : 2;
+    for (var rr = br; rr < br + 2; rr++) for (var cc = bc; cc < bc + 2; cc++) if (g[rr * 4 + cc] === v) return false;
+    return true;
+  }
+  function sdCount(g, limit) {
+    var i = g.indexOf(0); if (i < 0) return 1;
+    var n = 0;
+    for (var v = 1; v <= 4; v++) {
+      if (sdOk(g, i, v)) { g[i] = v; n += sdCount(g, limit - n); g[i] = 0; if (n >= limit) break; }
+    }
+    return n;
+  }
+  function sdNew() {
+    var sol = sdGen(), puz = sol.slice(), removed = 0;
+    var idx = sdShuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    for (var k = 0; k < idx.length && removed < 6; k++) {
+      var i = idx[k], old = puz[i];
+      puz[i] = 0;
+      if (sdCount(puz.slice(), 2) === 1) removed++; else puz[i] = old;
+    }
+    SD = { sol: sol, init: puz.slice(), g: puz.slice(), fixed: puz.map(function (v) { return v !== 0; }), sel: -1, hints: 0, done: false };
+  }
+  function sdConf(g) {
+    var bad = g.map(function () { return false; });
+    for (var i = 0; i < 16; i++) {
+      if (!g[i]) continue;
+      var ri = (i / 4) | 0, ci = i % 4;
+      for (var j = i + 1; j < 16; j++) {
+        if (g[j] !== g[i]) continue;
+        var rj = (j / 4) | 0, cj = j % 4;
+        if (ri === rj || ci === cj || (((ri / 2) | 0) === ((rj / 2) | 0) && ((ci / 2) | 0) === ((cj / 2) | 0))) { bad[i] = true; bad[j] = true; }
+      }
+    }
+    return bad;
+  }
+  function sdAny() { return sdConf(SD.g).some(function (x) { return x; }); }
+  function sdCheck() {
+    if (SD.g.indexOf(0) >= 0 || sdAny()) return false;
+    SD.done = true;
+    S.arcade = S.arcade || {}; S.arcade.sudoku = (S.arcade.sudoku || 0) + 1; save();
+    sfx('win'); confetti(40);
+    return true;
+  }
+  function viewSudoku() {
+    if (!SD) sdNew();
+    var bad = sdConf(SD.g), cells = '', blanks = 0;
+    for (var i = 0; i < 16; i++) {
+      var r = (i / 4) | 0, c = i % 4, cls = 'sdc';
+      if (!SD.g[i]) blanks++;
+      if (SD.fixed[i]) cls += ' fix';
+      if (i === SD.sel) cls += ' sel';
+      if (bad[i]) cls += ' bad';
+      if (SD.sel >= 0 && i !== SD.sel) {
+        var sr = (SD.sel / 4) | 0, sc = SD.sel % 4;
+        if (r === sr || c === sc || (((r / 2) | 0) === ((sr / 2) | 0) && ((c / 2) | 0) === ((sc / 2) | 0))) cls += ' peer';
+      }
+      cells += '<button class="' + cls + '" data-act="sdCell" data-arg="' + i + '">' + (SD.g[i] || '') + '</button>';
+    }
+    var keys = '';
+    for (var n = 1; n <= 4; n++) keys += '<button class="btn sdk" data-act="sdNum" data-arg="' + n + '">' + n + '</button>';
+    return arcHead('🔢 蛋仔数独', '<div class="chip y">剩 ' + blanks + ' 格</div>') +
+      '<div class="small muted center" style="margin-bottom:10px">每行、每列、每个 2×2 小格里 1–4 都不能重复</div>' +
+      '<div class="sudoku">' + cells + '</div>' +
+      (SD.done
+        ? '<div class="card center pop mt12" style="background:#e9fff2"><div style="font-size:20px;font-weight:900">🎉 数独完成！</div>' +
+          '<div class="small muted mt8">' + (SD.hints ? '用了 ' + SD.hints + ' 次提示' : '一次提示都没用，真棒！') + '</div>' +
+          '<button class="btn mint mt12" data-act="sdNew">再来一题</button></div>'
+        : '<div class="sdkeys">' + keys + '</div>' +
+          '<div class="row mt12" style="gap:8px">' +
+            '<button class="btn ghost" style="flex:1;min-width:0;font-size:14px" data-act="sdErase">🧽 擦掉</button>' +
+            '<button class="btn ghost" style="flex:1;min-width:0;font-size:14px" data-act="sdHint">💡 提示</button>' +
+            '<button class="btn ghost" style="flex:1;min-width:0;font-size:14px" data-act="sdReset">🔄 重来</button>' +
+          '</div>' +
+          '<div class="center small muted mt8">先点一个空格，再点下面的数字</div>');
+  }
+
+  // ---- 华容道 3×3（数字滑块）----
+  var SLP_COL = ['#ffd9e8', '#d9ecff', '#dcffe4', '#fff1c4', '#e8dcff', '#ffe0cf', '#d6f7f4', '#f2f2f7'];
+  function slpNbrs(i) { var r = (i / 3) | 0, c = i % 3, o = []; if (r > 0) o.push(i - 3); if (r < 2) o.push(i + 3); if (c > 0) o.push(i - 1); if (c < 2) o.push(i + 1); return o; }
+  function slpSolved() { for (var i = 0; i < 8; i++) if (SLP.t[i] !== i + 1) return false; return SLP.t[8] === 0; }
+  function slpNew() {
+    var t = [1, 2, 3, 4, 5, 6, 7, 8, 0], b = 8, prev = -1;
+    for (var k = 0; k < 80; k++) {
+      var nb = slpNbrs(b).filter(function (x) { return x !== prev; });
+      var nx = nb[Math.floor(Math.random() * nb.length)];
+      t[b] = t[nx]; t[nx] = 0; prev = b; b = nx;
+    }
+    SLP = { t: t, moves: 0, done: false };
+    if (slpSolved()) slpNew();
+  }
+  function viewSlide() {
+    if (!SLP) slpNew();
+    var cells = '';
+    for (var i = 0; i < 9; i++) {
+      var v = SLP.t[i];
+      cells += v === 0 ? '<div class="slt blank"></div>'
+        : '<button class="slt" style="background:' + SLP_COL[v - 1] + '" data-act="slpTap" data-arg="' + i + '">' + v + '</button>';
+    }
+    return arcHead('🧩 蛋仔华容道', '<div class="chip y">' + SLP.moves + ' 步</div>') +
+      '<div class="small muted center" style="margin-bottom:10px">点空格旁边的数字，它就会滑过去<br>目标：1 2 3 ／ 4 5 6 ／ 7 8 ⬜</div>' +
+      '<div class="slidep">' + cells + '</div>' +
+      (SLP.done
+        ? '<div class="card center pop mt12" style="background:#e9fff2"><div style="font-size:20px;font-weight:900">🎉 拼好啦！</div>' +
+          '<div class="small muted mt8">一共用了 ' + SLP.moves + ' 步</div><button class="btn mint mt12" data-act="slpNew">再来一次</button></div>'
+        : '<div class="row mt12"><button class="btn ghost" style="flex:1" data-act="slpNew">🔀 重新打乱</button></div>');
+  }
+
+  // ---- 记忆翻牌 4×4 ----
+  var MEM_EMOJI = ['🥚', '🐣', '🌈', '⭐', '🍬', '🎈', '🍭', '🧁'];
+  function memNew() {
+    var arr = MEM_EMOJI.concat(MEM_EMOJI);
+    for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+    MEM = { c: arr.map(function (e) { return { e: e, open: false, done: false }; }), flip: [], lock: false, moves: 0, done: false };
+  }
+  function viewMemory() {
+    if (!MEM) memNew();
+    var cells = '';
+    for (var i = 0; i < MEM.c.length; i++) {
+      var c = MEM.c[i];
+      cells += '<button class="mc' + (c.done ? ' done' : c.open ? ' open' : '') + '" data-act="memTap" data-arg="' + i + '">' + ((c.open || c.done) ? c.e : '?') + '</button>';
+    }
+    return arcHead('🃏 记忆翻牌', '<div class="chip y">' + MEM.moves + ' 步</div>') +
+      '<div class="small muted center" style="margin-bottom:10px">翻开两张一样的就配对成功，8 对全翻完就赢</div>' +
+      '<div class="memg">' + cells + '</div>' +
+      (MEM.done
+        ? '<div class="card center pop mt12" style="background:#e9fff2"><div style="font-size:20px;font-weight:900">🎉 全部配对成功！</div>' +
+          '<div class="small muted mt8">一共用了 ' + MEM.moves + ' 步</div><button class="btn mint mt12" data-act="memNew">再来一局</button></div>'
+        : '<div class="row mt12"><button class="btn ghost" style="flex:1" data-act="memNew">🔀 重新开始</button></div>');
   }
 
   // ------------------------------------------------------------------ 视图状态
@@ -613,6 +817,10 @@
       case 'badges': html = viewBadges(); showTab = false; break;
       case 'rec': html = viewRec(); showTab = false; break;
       case 'parent': html = viewParent(); showTab = false; break;
+      case 'arcade': html = viewArcade(); showTab = false; break;
+      case 'sudoku': html = viewSudoku(); showTab = false; break;
+      case 'slide': html = viewSlide(); showTab = false; break;
+      case 'memory': html = viewMemory(); showTab = false; break;
       default: html = viewHome();
     }
     scr.innerHTML = html;
@@ -636,7 +844,7 @@
     b.units.forEach(function (u) { var p = prog(u); if (p.pass) doneCount++; totalStars += p.stars || 0; });
     return '' +
       '<div class="hero">' +
-        '<img class="avatar" src="img/jiani.jpg" alt="">' +
+        '<img class="avatar" src="' + kidImg() + '" alt="">' +
         '<div class="grow">' +
           '<h1>蛋仔单词</h1>' +
           '<div class="small muted">' + esc(b.tag) + ' · ' + esc(b.name.replace('人教版初中英语 · ', '').replace('人教PEP 六年级下册', '六年级下册')) + '</div>' +
@@ -662,6 +870,12 @@
         '<span class="ic">🎯</span>' +
         '<div class="grow"><div class="tt">整册大挑战 · 20 题</div>' +
         '<div class="ss">整册单词混着考 · 最高 ' + ((S.allBest || {})[S.bank] || 0) + ' / 20</div></div>' +
+        '<span style="font-size:20px">›</span>' +
+      '</div>' +
+      '<div class="mini mt12" data-act="go" data-arg="arcade">' +
+        '<span class="ic">🎮</span>' +
+        '<div class="grow"><div class="tt">小游戏乐园</div>' +
+        '<div class="ss">蛋仔数独 · 蛋仔华容道 · 记忆翻牌</div></div>' +
         '<span style="font-size:20px">›</span>' +
       '</div>' +
       '<div class="units">' + b.units.map(unitCard).join('') + '</div>' +
@@ -1081,7 +1295,7 @@
       '</div>' +
       (isQuiz && r.passed ? '<div class="card mt12" style="background:#e8f4ff">' +
         '<div class="dadrow">' +
-          '<div class="dadwrap"><img class="dadavatar" src="img/dad.jpg" alt="爸爸"><span class="thumb">👍</span></div>' +
+          '<div class="dadwrap"><img class="dadavatar" src="' + dadImg() + '" alt="爸爸"><span class="thumb">👍</span></div>' +
           '<div class="grow">' +
             '<div class="b" style="font-size:17px">爸爸给你竖个大拇指！</div>' +
             '<div class="small muted mt8">' + who + ' 真厉害，Unit ' + u.no + ' 通关啦 🎉</div>' +
@@ -1132,7 +1346,7 @@
           '<div style="width:110px;margin:0 auto">' + mascot('wow', 'bob') + '</div>' +
           '<div style="font-size:22px;font-weight:900">抓到 ' + RG.caught + ' 只蛋仔！</div>' +
           '<div class="small muted mt8">你赢得了 5 元零花钱券 🎟️</div>' +
-          (already ? '' : '<div class="row mt12" style="justify-content:center;gap:8px"><img class="avatar sm" src="img/dad.jpg" alt=""><span class="small b">拿去给爸爸看看 →</span></div>') +
+          (already ? '' : '<div class="row mt12" style="justify-content:center;gap:8px"><img class="avatar sm" src="' + dadImg() + '" alt=""><span class="small b">拿去给爸爸看看 →</span></div>') +
           (already
             ? '<div class="chip mt16" data-act="go" data-arg="piggy">' + (p.rewarded ? '这个单元的奖励已经领过啦 → 看存钱罐' : '已经向爸爸发出请求啦 → 看存钱罐') + '</div>'
             : '<button class="btn pink mt16" data-act="askMoney">向爸爸要 5 元 💰</button>') +
@@ -1234,7 +1448,7 @@
         '<div class="chip" data-act="goParent">👨‍👩‍👧 家长</div>' +
       '</div>' +
       '<div class="card" style="background:#fff6cc">' +
-        '<div class="row" style="gap:8px"><img class="avatar sm" src="img/jiani.jpg" alt=""><span class="small b muted">' + esc(S.name || '珈妮') + ' 现在存了</span></div>' +
+        '<div class="row" style="gap:8px"><img class="avatar sm" src="' + kidImg() + '" alt=""><span class="small b muted">' + esc(S.name || '珈妮') + ' 现在存了</span></div>' +
         '<div class="balance">¥' + S.balance.toFixed(0) + '<span style="font-size:16px;font-weight:700;color:#7b7b8c"> 元</span></div>' +
         '<div class="small muted mt8">每通关一个单元 → 抓蛋仔 → 向爸爸要 5 元</div>' +
         (S.goal
@@ -1353,20 +1567,28 @@
       '</div>' +
       '<div class="card mt12">' +
         '<div class="b">👨‍👩‍👧 鼓励者（每个单元一位）</div>' +
-        '<div class="small muted mt8">✏️ 改名字 · 📷 换照片 · ↩️ 恢复默认</div>' +
+        '<div class="small muted mt8">默认是 6 只蛋仔。🧑 换成家人 / 🥚 换回蛋仔 · ✏️ 改名字 · 📷 换照片 · ↩️ 回默认</div>' +
         PEOPLE.map(function (pp) {
           var f = fam(pp.id);
-          return '<div class="led mt8" style="margin-bottom:8px;gap:6px">' +
+          return '<div class="led mt8" style="margin-bottom:8px;gap:5px">' +
             '<img class="avatar sm" src="' + f.img + '" alt="">' +
             '<span class="grow small b" style="min-width:0">' + esc(f.name) + '</span>' +
-            '<button class="btn sm ghost" data-act="famRename" data-arg="' + pp.id + '">✏️</button>' +
-            '<button class="btn sm ghost" data-act="famPhoto" data-arg="' + pp.id + '">📷</button>' +
-            '<button class="btn sm ghost" data-act="famReset" data-arg="' + pp.id + '">↩️</button>' +
+            '<button class="btn sm ghost fambtn" data-act="famKin" data-arg="' + pp.id + '" title="换成家人/蛋仔">' + (f.kind === 'family' ? '🥚' : '🧑') + '</button>' +
+            '<button class="btn sm ghost fambtn" data-act="famRename" data-arg="' + pp.id + '">✏️</button>' +
+            '<button class="btn sm ghost fambtn" data-act="famPhoto" data-arg="' + pp.id + '">📷</button>' +
+            '<button class="btn sm ghost fambtn" data-act="famReset" data-arg="' + pp.id + '">↩️</button>' +
             '</div>';
         }).join('') +
         '<input type="file" accept="image/*" id="famFile" style="display:none">' +
         '<div class="between mt12"><span class="small b">👧 小朋友的名字</span>' +
           '<button class="btn sm" data-act="setName">' + esc(S.name || '珈妮') + ' ✏️</button></div>' +
+        '<div class="between mt12"><span class="small b">👧 小朋友的头像</span>' +
+          '<span style="display:flex;gap:6px"><button class="btn sm ghost" data-act="kidReset">↩️</button>' +
+          '<button class="btn sm" data-act="kidPhoto">📷 换照片</button></span></div>' +
+        '<div class="between mt12"><span class="small b">👨 爸爸的头像</span>' +
+          '<span style="display:flex;gap:6px"><button class="btn sm ghost" data-act="dadReset">↩️</button>' +
+          '<button class="btn sm" data-act="dadPhoto">📷 换照片</button></span></div>' +
+        '<div class="small muted mt8">不用换也行，默认都是用蛋仔当头像</div>' +
       '</div>' +
       '<div class="card mt12">' +
         '<div class="b">👨‍👩‍👧 家长设置</div>' +
@@ -1552,8 +1774,10 @@
           var side = Math.min(img.width, img.height);
           ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 240, 240);
           var url = c.toDataURL('image/jpeg', 0.82);
-          S.family = S.family || {}; S.family[id] = S.family[id] || {};
-          S.family[id].img = url; save(); render(); toast('照片已更新 🎉');
+          if (id === 'kid') S.kidImg = url;
+          else if (id === 'dad') S.dadImg = url;
+          else { S.family = S.family || {}; S.family[id] = S.family[id] || {}; S.family[id].img = url; }
+          save(); render(); toast('照片已更新 🎉');
         } catch (err) { toast('照片处理失败'); }
       };
       img.onerror = function () { toast('这张图读不出来'); };
@@ -1653,6 +1877,65 @@
       S.name = n; save(); render(); toast('好的，' + n + '！');
     },
     like: function () { sendLike(); },
+    sdCell: function (a) { if (!SD || SD.done) return; SD.sel = parseInt(a, 10); sfx('tap'); render(); },
+    sdNum: function (a) {
+      if (!SD || SD.done) return;
+      if (SD.sel < 0) { toast('先点一个空格'); return; }
+      if (SD.fixed[SD.sel]) { toast('这个数字是题目给的'); return; }
+      SD.g[SD.sel] = parseInt(a, 10); sfx('tap');
+      if (SD.g.indexOf(0) < 0) { if (sdCheck()) toast('🎉 数独完成！'); else sfx('no'); }
+      render();
+    },
+    sdErase: function () { if (!SD || SD.done || SD.sel < 0 || SD.fixed[SD.sel]) return; SD.g[SD.sel] = 0; sfx('tap'); render(); },
+    sdHint: function () {
+      if (!SD || SD.done) return;
+      var i = SD.g.indexOf(0); if (i < 0) return;
+      SD.g[i] = SD.sol[i]; SD.hints++; SD.sel = i; sfx('ok');
+      if (SD.g.indexOf(0) < 0 && sdCheck()) toast('🎉 数独完成！');
+      render();
+    },
+    sdReset: function () { if (!SD) return; SD.g = SD.init.slice(); SD.sel = -1; SD.done = false; sfx('tap'); render(); },
+    sdNew: function () { sdNew(); sfx('ok'); render(); },
+    slpTap: function (a) {
+      if (!SLP || SLP.done) return;
+      var i = parseInt(a, 10), b = SLP.t.indexOf(0);
+      if (slpNbrs(b).indexOf(i) < 0) { sfx('miss'); return; }
+      SLP.t[b] = SLP.t[i]; SLP.t[i] = 0; SLP.moves++; sfx('tap');
+      if (slpSolved()) {
+        SLP.done = true; S.arcade = S.arcade || {};
+        if (!S.arcade.slide || SLP.moves < S.arcade.slide) S.arcade.slide = SLP.moves;
+        save(); sfx('win'); confetti(40);
+      }
+      render();
+    },
+    slpNew: function () { slpNew(); sfx('ok'); render(); },
+    memTap: function (a) {
+      if (!MEM || MEM.lock || MEM.done) return;
+      var i = parseInt(a, 10), c = MEM.c[i];
+      if (c.open || c.done) return;
+      c.open = true; sfx('tap'); MEM.flip.push(i);
+      if (MEM.flip.length === 2) {
+        var x = MEM.flip[0], y = MEM.flip[1];
+        MEM.moves++;
+        if (MEM.c[x].e === MEM.c[y].e) {
+          MEM.c[x].done = true; MEM.c[y].done = true; MEM.c[x].open = false; MEM.c[y].open = false; MEM.flip = [];
+          sfx('ok');
+          if (MEM.c.every(function (z) { return z.done; })) {
+            MEM.done = true; S.arcade = S.arcade || {};
+            if (!S.arcade.mem || MEM.moves < S.arcade.mem) S.arcade.mem = MEM.moves;
+            save(); sfx('win'); confetti(40);
+          }
+        } else {
+          MEM.lock = true;
+          setTimeout(function () {
+            MEM.c[x].open = false; MEM.c[y].open = false; MEM.flip = []; MEM.lock = false;
+            if (V.name === 'memory') render();
+          }, 800);
+        }
+      }
+      render();
+    },
+    memNew: function () { memNew(); sfx('ok'); render(); },
     famRename: function (a) {
       var f = fam(a); if (!f) return;
       var n = window.prompt('改成什么名字？', f.name);
@@ -1661,6 +1944,14 @@
       S.family = S.family || {}; S.family[a] = S.family[a] || {};
       S.family[a].name = n; save(); render(); toast('已改名：' + n);
     },
+    famKin: function (a) {
+      var p = seat(a); if (!p) return;
+      S.family = S.family || {};
+      var cur = S.family[a] || {};
+      if (cur.kind === 'family') { delete S.family[a]; toast('换回 ' + p.name); }
+      else { S.family[a] = { kind: 'family' }; toast('换成 ' + (p.kin ? p.kin.name : '家人')); }
+      save(); sfx('ok'); render();
+    },
     famReset: function (a) {
       if (S.family && S.family[a]) { delete S.family[a]; save(); render(); toast('已恢复默认'); }
     },
@@ -1668,7 +1959,11 @@
       famPick = a;
       var el = document.getElementById('famFile');
       if (el) { el.value = ''; el.click(); }
-    }
+    },
+    kidPhoto: function () { ACT.famPhoto('kid'); },
+    dadPhoto: function () { ACT.famPhoto('dad'); },
+    kidReset: function () { if (S.kidImg) { S.kidImg = null; save(); render(); toast('已换回蛋仔头像'); } },
+    dadReset: function () { if (S.dadImg) { S.dadImg = null; save(); render(); toast('已换回蛋仔头像'); } }
   };
 
   document.addEventListener('click', function (e) {
@@ -1687,5 +1982,5 @@
     }
   });
   // 调试用
-  window.__egg = { S: function () { return S; }, V: function () { return V; }, G: function () { return G; } };
+  window.__egg = { S: function () { return S; }, V: function () { return V; }, G: function () { return G; }, SD: function () { return SD; }, SLP: function () { return SLP; }, MEM: function () { return MEM; } };
 })();
