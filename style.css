@@ -246,7 +246,9 @@ body{
 .slt{aspect-ratio:1/1;border:3px solid var(--ink);border-radius:20px;font-size:36px;font-weight:900;display:grid;place-items:center;box-shadow:0 4px 0 var(--ink);cursor:pointer;color:var(--ink);padding:0;line-height:1}
 .slt.blank{background:transparent;border:3px dashed #b9b3d6;box-shadow:none;cursor:default}
 .slt:active{transform:translate(2px,2px);box-shadow:0 2px 0 var(--ink)}
-.memg{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;max-width:310px;margin:0 auto}
+.memg{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;max-width:330px;margin:0 auto}
+.memg .mc{font-size:24px;border-radius:15px}
+.memg .mc.open,.memg .mc.done{font-size:28px}
 .mc{aspect-ratio:1/1;border:3px solid var(--ink);border-radius:18px;font-size:28px;display:grid;place-items:center;box-shadow:0 4px 0 var(--ink);cursor:pointer;background:#7c5cff;color:#fff;font-weight:900;padding:0;line-height:1}
 .mc.open{background:#fff6d6;color:var(--ink);font-size:34px}
 .mc.done{background:#d9ffe9;font-size:34px;opacity:.9}
@@ -255,7 +257,7 @@ body{
 /* ---------- 奖励随机小游戏 ---------- */
 .rggrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .rgitem{border:2.5px solid var(--ink);border-radius:14px;background:#fff;padding:8px 4px;font-size:13px;font-weight:800;line-height:1.35}
-.odg{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;max-width:310px;margin:0 auto}
+.odg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:340px;margin:0 auto}
 .odc{aspect-ratio:1/1;border:3px solid var(--ink);border-radius:18px;background:#fff6d6;display:grid;place-items:center;box-shadow:0 3px 0 var(--ink);cursor:pointer;padding:6px}
 .odc img{width:84%;height:84%;object-fit:contain;pointer-events:none}
 .odc.bad{border-color:var(--red);background:#ffe9e9}
